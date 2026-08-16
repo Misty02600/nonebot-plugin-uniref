@@ -1,0 +1,53 @@
+[project]
+name = "nonebot-plugin-uniref"
+version = "0.1.0"
+description = "Portable and serializable entity references for NoneBot"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Misty02600", email = "xiao02600@gmail.com" }]
+dependencies = [
+  "nonebot-plugin-uninfo>=0.11.1,<1.0.0",
+  "nonebot2>=2.5.0,<3.0.0",
+]
+
+[project.optional-dependencies]
+alconna = [
+  "nonebot-plugin-alconna>=0.62.1,<1.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Misty02600/nonebot-plugin-uniref"
+Issues = "https://github.com/Misty02600/nonebot-plugin-uniref/issues"
+Repository = "https://github.com/Misty02600/nonebot-plugin-uniref.git"
+
+[dependency-groups]
+dev = [
+  "commitizen>=4.1.0,<5.0.0",
+  "git-cliff>=2.11.0,<3.0.0",
+  "prek>=0.2.0,<1.0.0",
+  { include-group = "lint" },
+  { include-group = "test" },
+  { include-group = "type" },
+]
+lint = [
+  "ruff>=0.14.13,<1.0.0",
+]
+test = [
+  "nonebot-plugin-alconna>=0.62.1,<1.0.0",
+  "pytest>=9.0.0,<10.0.0",
+]
+type = [
+  "basedpyright>=1.16.0,<2.0.0",
+]
+
+[tool.nonebot.plugins]
+nonebot-plugin-uniref = ["nonebot_plugin_uniref"]
+
+[build-system]
+requires = ["uv_build>=0.10.0,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "nonebot_plugin_uniref"

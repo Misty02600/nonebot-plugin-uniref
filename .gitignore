@@ -1,0 +1,79 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Test reports and caches
+.tox/
+.nox/
+.cache
+nosetests.xml
+.hypothesis/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environments
+.env
+.env.dev
+.env.prod
+.envrc
+.venv/
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Library lock file
+uv.lock
+
+# Type and lint caches
+.ruff_cache/
+.mypy_cache/
+.basedpyright/
+
+# IDE settings
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+!.vscode/*.code-snippets
+
+# Local runtime data
+cache/
+data/
+config/
+
+# Miscellaneous
+.DS_Store
+junit.xml
+*.rej
+
+# Repository design notes override the user's global scratch exclusion.
+!docs/scratch/
+!docs/scratch/**

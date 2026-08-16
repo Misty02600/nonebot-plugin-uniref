@@ -1,0 +1,34 @@
+line-length = 88
+src = ["src", "tests"]
+
+[format]
+line-ending = "lf"
+
+[lint]
+select = [
+  "F",
+  "W",
+  "E",
+  "I",
+  "B",
+  "UP",
+  "ASYNC",
+  "C4",
+  "T10",
+  "T20",
+  "PYI",
+  "PT",
+  "Q",
+  "TID",
+  "RUF",
+]
+ignore = [
+  "E501",
+  "RUF001",
+  "RUF002",
+  "RUF003",
+  "TID252",
+]
+
+[lint.isort]
+extra-standard-library = ["typing_extensions"]
