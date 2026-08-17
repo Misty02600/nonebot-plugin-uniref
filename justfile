@@ -14,7 +14,7 @@ clean_update_worktree := assert(git != "") + (if shell("git status --porcelain -
 # 同步所有开发依赖组
 [group("development")]
 sync:
-    {{ assert(uv != "") }}uv sync --all-groups
+    {{ assert(uv != "") }}uv sync --all-groups --all-extras
 
 # 运行测试
 [group("quality")]
@@ -63,7 +63,7 @@ finish-template-update:
     git diff --cached --check
     uv run --no-project python -c "import subprocess, sys; result = subprocess.run(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '--', '*.rej'], capture_output=True, text=True, check=True); rejects = result.stdout.splitlines(); sys.exit('Copier 更新留下冲突文件: ' + ', '.join(rejects)) if rejects else None"
     uv lock
-    uv sync --locked --all-groups
+    uv sync --locked --all-groups --all-extras
     uv run --no-sync prek run --all-files
     uv run --no-sync ruff check .
     uv run --no-sync ruff format --check .

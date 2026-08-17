@@ -1,5 +1,5 @@
 {
-  "include": ["src", "tests"],
+  "include": ["src"],
   "pythonVersion": "3.11",
   "pythonPlatform": "All",
   "typeCheckingMode": "standard"
