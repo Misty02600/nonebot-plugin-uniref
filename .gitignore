@@ -73,7 +73,3 @@ config/
 .DS_Store
 junit.xml
 *.rej
-
-# Repository design notes override the user's global scratch exclusion.
-!docs/scratch/
-!docs/scratch/**
