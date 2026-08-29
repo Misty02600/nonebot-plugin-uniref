@@ -64,5 +64,10 @@ v0.1 尚未为 Telegram topic 定义持久化组合格式，因此 `get_scene_re
 
 ## 相关文档
 
+- [ADR-0006：采用无前缀、无版本的稳定 Ref 编码](0006-adopt-stable-unversioned-ref-encoding.md)替代了本文
+  对 versioned codec 的历史表述；“证据不足时拒绝生成 Ref”的决定保持有效。
 - [ADR-0001：v0.1 采用最小实体 Ref 协议](0001-adopt-minimal-entity-ref-protocol.md)
+- [ADR-0005：以 namespace 表达按实体解析的最小相等域](0005-use-minimal-per-entity-identity-namespaces.md)把同一来源中
+  User 与 Scene 的不同 authority 进一步落实为独立提取规则。
 - [项目边界与公开契约](../architecture/overview.md)
+- [Uninfo `scene_path` 与可持久化场景身份的边界](../architecture/scene-path-and-durable-identity.md)

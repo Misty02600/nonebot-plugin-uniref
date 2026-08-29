@@ -5,76 +5,153 @@
 `nonebot-plugin-uniref` 是一个小型 NoneBot 插件：它把当前 Uninfo 会话中的用户或场景转换为稳定 Ref，并提供
 统一字符串 codec，供业务插件把实体作为主键组成或普通数据字段保存。
 
-v0.1 已按架构决定完成本地实现和验证，但包尚未发布。
-
-## v0.1 核心能力与公开接口
+## 核心能力与公开接口
 
 | 能力或公开入口 | 对外含义 | 关键边界 | 主要实现位置 |
 |---|---|---|---|
-| `UserRef(scope, id)` | 引用平台或实例身份空间中的用户 | 不绑定 Bot，不表示资料可查或目标可达 | `src/nonebot_plugin_uniref/refs.py` |
-| `SceneRef(scope, type, id)` | 引用该身份空间中的一种场景 | `id` 是完整规范标识；parent、guild 和 path 不单独参与相等性 | `src/nonebot_plugin_uniref/refs.py` |
-| `get_user_ref(bot, session)` | 从当前 Bot 与 Uninfo 会话提取用户 Ref | 只接受已验证的 Adapter/scope 组合 | `src/nonebot_plugin_uniref/params.py` |
-| `get_scene_ref(bot, session)` | 从当前 Bot 与 Uninfo 会话提取场景 Ref | 来源或场景事实不足以形成完整身份时显式失败 | `src/nonebot_plugin_uniref/params.py` |
-| `encode_ref(ref)` | 产生稳定、可持久化的规范字符串 | 编码包含版本与实体种类 | `src/nonebot_plugin_uniref/codec.py` |
-| `decode_ref(value)` | 严格恢复 `UserRef` 或 `SceneRef` | 畸形输入、未知种类和不支持版本失败 | `src/nonebot_plugin_uniref/codec.py` |
+| `UserRef(namespace, id)` | 引用身份命名空间中的用户 | 不绑定运行时 Bot；同一真人在不同 namespace 中可以拥有不同 Ref | `src/nonebot_plugin_uniref/refs.py` |
+| `SceneRef(namespace, type, id)` | 引用该命名空间中的一种场景 | `id` 是完整规范标识；parent、guild 和 path 不单独参与相等性 | `src/nonebot_plugin_uniref/refs.py` |
+| `RefContext` | 把调用方提供的规范 ID 放入当前已验证的 User 或 Scene identity family | 只公开 `user(id)` / `scene(id)`；Scene 沿用当前 type，Bot、Session、Event 是内部依赖 | `src/nonebot_plugin_uniref/params.py`、`_ref_context.py`、`_platforms/` |
+| `get_user_ref(bot, session, event=None)` | 提取当前 `session.user` 的 UserRef | 不是 operator/任意角色入口；复用 RefContext 规则 | `src/nonebot_plugin_uniref/params.py` |
+| `get_scene_ref(bot, session, event=None)` | 提取当前 `session.scene` 的 SceneRef | 复用 RefContext 规则；来源或场景事实不足时失败 | `src/nonebot_plugin_uniref/params.py` |
+| `encode_ref(ref)` | 产生稳定、可持久化的规范字符串 | 首字段是实体 kind，其余组件规范百分号编码 | `src/nonebot_plugin_uniref/codec.py` |
+| `decode_ref(value)` | 严格恢复 `UserRef` 或 `SceneRef` | 畸形输入、未知 kind 和非规范编码失败 | `src/nonebot_plugin_uniref/codec.py` |
 | `EventUserRef` / `EventSceneRef` | 在事件处理函数中注入相应 Ref | 只是 `Annotated[..., Depends(...)]` 便利入口 | `src/nonebot_plugin_uniref/params.py` |
-| `to_target(ref, bot=?)` | 从可发送 Ref 派生 Alconna Target | 可选集成；不查询平台或保证可达性，不支持的目标明确失败 | `src/nonebot_plugin_uniref/alconna.py` |
+| `to_target(ref, bot=?)` | 从可发送 Ref 派生 Alconna Target | 随主包提供；不查询平台或保证可达性，不支持的目标明确失败 | `src/nonebot_plugin_uniref/alconna.py` |
 
 发行包名是 `nonebot-plugin-uniref`，导入包名是 `nonebot_plugin_uniref`。
 
 ## 稳定语义
 
-- `scope` 是 ID 相等域，不只是 Adapter 名称；自托管或多租户平台需要区分实例边界。
-- 自动提取的支持单位是已验证的 Adapter/scope 组合；相同 scope 不会让未核对的 Adapter 自动获得支持。
+- `namespace` 是 ID 相等域，不只是 Adapter 名称；自托管、多租户或场景局部身份需要包含各自的最小唯一
+  authority。同一真人在不同 namespace 中可以拥有不同的 `UserRef`。
+- namespace 只保存不能从 Ref kind、`SceneRef.type` 或 `Ref.id` 推导出的相等维度；真正的对象 ID 始终位于
+  `Ref.id`。同一 Session 中的 `UserRef` 与 `SceneRef` 不要求使用相同 namespace。
+- namespace 的语义与受支持 pattern 是公开契约，但调用方不应拆分、拼接内部组件。它不保证等于 Uninfo
+  `SupportScope.value`；QQAPI 等复合 namespace 使用有语义的 ID family 区分规则。
+- QQAPI User 使用 `QQAPI:c2c:<AppID>`、`QQAPI:group:<AppID>:<group_openid>` 或
+  `QQAPI:guild:<AppID>:<guild_id>` 区分三套用户身份；所有已支持 Scene 使用 `QQAPI:<AppID>`，由
+  `SceneRef.type` 区分私聊、群聊与公开文字子频道。群成员与频道用户分别按群和 Guild 限定；只有外层
+  `encode_ref()` 对完整 namespace 编码一次。
+- 国内飞书 User/private Scene 使用 `Feishu:<AppID>`，group Scene 使用 `Feishu`。前者按 App 隔离用户，
+  后者表示不属于单个 App 的群实体；当前只支持 `open_id` 用户身份，因此不预留 `open-id` family 标签；
+  Lark 当前不生成 Ref。
+- 自动提取先以 Adapter/scope 选择来源规则，再分别判断 User 与 Scene；相同来源不会让两类实体自动同时
+  获得支持。
+- 自动提取的受支持部署形态是单进程内每个 Adapter 最多一个 Bot。同 Adapter 多 Bot 引起的 Uninfo Session
+  cache authority 混淆不属于兼容承诺；Bot 与 Session 的 `self_id` 不一致时统一拒绝。
+- Ref 构造分成绝对值对象、`RefContext` 和当前 Session 便利入口三层。`UserRef` / `SceneRef` 允许已知全部
+  字段的调用方直接构造；`RefContext.user(id)` / `.scene(id)` 沿用当前已验证 family，`get_*` 只读取当前
+  `session.user` 或 `session.scene`。
+- `RefContext` 不接收 `Uninfo.User`、Member、At segment 或任意对象，也不负责发现 operator、mention 等业务
+  角色。调用方先按对象来源提取 canonical ID；UniRef 只证明它应进入当前哪个 identity namespace/family。
+  裸字符串无法携带 provenance，因此传入 ID 属于该 family 是调用方责任。
+- `RefContext.scene(id)` 固定沿用当前 Scene type 与 family；不能借当前群、C2C 或频道上下文跳到另一
+  type/family。已知完整 namespace/type/id 的跨上下文目标直接构造 `SceneRef`。
 - 两个 Ref 只有所有字段相等时才相等；它们可作为字典键或业务联合主键的组成。
-- Bot 不默认进入 User/Scene Ref。插件若需要按 Bot 隔离业务数据，应在自己的业务键中显式加入 Bot 维度。
+- Bot 不因“当前由它观察到”而默认进入 Ref。只有平台 ID 本身是 App-local 时，稳定 AppID 才作为 identity
+  authority 进入 namespace；单纯按 Bot 隔离业务数据仍由消费者显式增加业务维度。
 - `SceneRef.id` 是完整、规范且可持久化的场景标识，未必逐字等于 `session.scene.id`。
+- `session.scene_path` 是消费者可用于当前部署分桶的会话路径，不是 canonical scene identity；它不直接进入
+  `SceneRef` 或 codec，具体边界见[会话路径与可持久化场景身份](scene-path-and-durable-identity.md)。
 - Scene 拓扑是可变资料，不默认进入 `SceneRef`；若原始 ID 只在父级内唯一，提取层必须组合完整 ID 或拒绝。
 - codec 负责跨存储复用；数据库布局、索引和业务 record ID 由消费者决定。
 - Ref 存在不等于 Uninfo 资料当前存在、Member 已确认、实体可重新查询或当前可达；只有已验证且可发送的
   Ref 能转换为 Target。
 
-当前 codec 使用 `uniref:v1:<kind>:...` 格式，各组件按 UTF-8 做规范百分号编码。解码器会拒绝同值的非规范
-写法，从而保证同一个 Ref 只有一个字符串键。
+## 字符串编码
+
+当前 codec 使用无前缀、无预置版本号的稳定 grammar：
+
+```text
+user:<percent-encoded namespace>:<percent-encoded id>
+scene:<percent-encoded namespace>:<percent-encoded type>:<percent-encoded id>
+```
+
+`user` / `scene` 是未编码的实体 kind；其余组件按 UTF-8 做规范百分号编码。解码器会拒绝未知 kind、字段数
+不符和同值的非规范编码，从而保证同一个 Ref 只有一个字符串键。增加新的实体 kind 或 identity family 不改变
+已有 kind 的编码；平台规则也不能仅因实现升级而改写已经生成的 namespace。
+
+## 消费者如何组合 Ref
+
+Ref 只回答“是谁”或“在哪里”。限流器等业务插件还要自行回答“使用哪条规则”和“消耗哪个 bucket”；这些
+业务维度不应反向改变实体身份。以限流器的真实需求为基线，组合方式如下：
+
+| 业务需求 | 实体归属 | 场景过滤或策略 | bucket / 存储键由谁决定 |
+|---|---|---|---|
+| 全局共享额度 | 不使用 Ref | 任意、私聊或公开场景均可单独过滤 | 消费者使用全局键 |
+| 用户在同一 namespace 内跨场景共享额度 | `UserRef` | 仅在平台确实复用同一用户 namespace 时成立 | 消费者把 `UserRef` 编入 bucket 键 |
+| 同一真人在不同 namespace 中分别计数 | 每个 namespace 各自的 `UserRef` | 例如 App-local、群内成员或显式账号关联前的身份 | Ref 本身自然隔离 |
+| 整个场景共享额度 | `SceneRef` | 可继续按 scene type 过滤 | 消费者把 `SceneRef` 编入 bucket 键 |
+| 每个场景中的每个用户独立 | `(SceneRef, UserRef)` 联合键 | scene type 仍是过滤条件 | 消费者定义联合键 schema |
+| 同一实体按 Bot 隔离 | 原 Ref 不变 | 无 | 消费者显式增加 Bot / deployment 维度 |
+
+因此，私聊/群聊、成功后才计数、算法参数和 bucket 名都属于限流策略，不属于 `UserRef`；“场景中的用户”
+目前也只是两个 Ref 的业务组合，不足以要求 UniRef 增加 `MemberRef`。`encode_ref()` 可以编码每个 Ref，
+但联合键的标签、顺序、schema 版本和数据库布局仍由消费者负责。
 
 ## 数据流与依赖方向
 
 ```text
 Adapter event
-     |
-     v
-Uninfo Session (统一运行时事实)
-            |
-            v
-UniRef identity extraction
-(持久化完整性与平台规则)
-            |
-            v
-      UserRef / SceneRef
+   |       \
+   |        +---------------------+
+   v                              v
+Uninfo Session            audited raw event facts
+(统一运行时事实)        (仅上游丢失 provenance 时)
+   |                              |
+   +--------------+---------------+
+                  v
+        verified identity context
+      (namespace / domain / authority)
+          /                 \
+         v                   v
+current Session IDs      RefContext
+   get_* helpers      .user(id) / .scene(id)
+          \                 /
+           v               v
+             UserRef / SceneRef
         /             \
        v               v
-encode_ref / decode_ref   to_target (optional)
+encode_ref / decode_ref        to_target
        |                       |
        v                       v
   业务插件存储          Alconna Target + runtime Bot
 ```
 
-UniRef 依赖 NoneBot 和 Uninfo 提供事件上下文与统一运行时事实；业务插件依赖 UniRef 的 Ref 与 codec。
-Uninfo 不替 UniRef 承诺持久化相等性，UniRef 也不重复提取用户资料、成员资料或场景拓扑。UniRef 不反向
-拥有业务数据库，也不负责用 Ref 解析当前资料。Alconna 集成可以用显式 Bot 绑定 Target，或者留下 scope 与
-Adapter 交给运行时选择，但不拥有 Bot 生命周期或可达性状态。
+UniRef 依赖 NoneBot、Uninfo 和 Alconna；前两者提供事件上下文与统一运行时事实，Alconna 承载运行时发送目标。
+业务插件依赖 UniRef 的 Ref 与 codec。
+通常由 Session 提供事实；当 Uninfo 丢失 ID family/authority 时，经过精确审计的来源规则可以读取当前原始
+Event，并用 Session shape 交叉验证。调用方可以把 operator、mention、配置或其他对象解析成规范 ID 后复用
+同一上下文限定层；UniRef 不因此重复提取用户资料、成员资料、消息段或场景拓扑。所有来源都
+要求 Bot 与 Session 的 `self_id` 相等，不从跨 authority cache 命中中恢复。这个限制也不缩窄持久化身份域：
+App-local ID 的 AppID 仍进入 namespace，
+以保证不同实例或数据库汇总后的 Ref 不碰撞。Uninfo 不替 UniRef 承诺持久化相等性，UniRef 也不反向
+拥有业务数据库，也不负责用 Ref 解析当前资料。Alconna 集成可以用显式 Bot 绑定 Target，或者留下 Target
+scope 交给运行时选择；当 identity namespace 已证明是 App-local 时，也会从 Ref 恢复
+必须使用的 AppID。它仍不拥有 Bot 生命周期或可达性状态。
 
-当前已知的特殊边界是 Telegram topic：Uninfo 提供的 thread ID 只在 parent chat 内唯一，而 v0.1 尚未定义
-稳定的复合 ID 格式，因此 `get_scene_ref` 会显式拒绝该形状。这个检查位于私有提取层，以后可以按已验证的
-平台语义增量扩展，不扩大 v0.1 公开 API。
+实现上，`params.py` 只保留公开 DI 参数与当前 Session 的便利入口；`_ref_context.py` 负责通用来源校验、
+Scene type 映射和平台策略编排。需要读取原始事件、区分 ID family 或校验 App/tenant authority 的复杂平台
+放入私有 `_platforms/<platform>.py`。当前
+`_platforms/qqapi.py` 与 `_platforms/feishu.py` 分别集中各自的事件事实、User/Scene policy、namespace 与
+Ref→Target 路由；`alconna.py` 保留共享 Target 入口与统一构造。两者尚未稳定重复成同一种策略接口，
+因此不增加 Provider、Protocol 或动态 Registry；只有外部包确实需要无修改注册平台时，才考虑 Registry。
 
-v0.1 当前只从 OneBot V11 × QQClient、原生 Telegram 和原生 Discord 自动提取 Ref。完整边界和新增来源的
-证据要求见[平台提取支持矩阵](platform-support.md)。直接构造 Ref 与 codec 不受此白名单限制。
+当前已知的特殊边界是 Telegram topic：Uninfo 提供的 thread ID 只在 parent chat 内唯一，而项目尚未定义
+稳定的复合 ID 格式，因此 `RefContext.scene()` 与 `get_scene_ref()` 会显式拒绝
+`CHANNEL_TEXT`。这个检查位于私有提取层，以后可以按已验证的平台语义增量扩展，不扩大当前公开 API。
 
-## v0.1 明确不负责
+首批来源是 OneBot V11 / Milky × QQClient、原生 Telegram 和原生 Discord；当前另外支持 QQAPI C2C User/Scene、
+群成员 User、群 Scene、公开文字子频道 User/Scene，以及国内飞书消息的 User、私聊 Scene 与群 Scene。QQ
+剩余形状、Lark 与其他事件仍按实体事实单独拒绝。完整边界和新增来源的证据要求见
+[平台提取支持矩阵](platform-support.md)。直接构造 Ref 与 codec 不受提取规则限制。
+
+## 当前明确不负责
 
 - `Subject`、`OwnerKey` 或通用业务分区；
 - `MemberRef`、`BotRef`、`LoginRef`；
+- 接收 `User`、`Member`、At segment 或任意对象的通用 Ref 转换，以及 operator/mention 角色专用包装；
 - 共享 Identity Registry、ORM 与 surrogate key；
 - JSON repository 或 SQLAlchemy 布局；
 - 异步 Route resolver、可达性缓存和消息送达保证；
@@ -87,17 +164,21 @@ v0.1 当前只从 OneBot V11 × QQClient、原生 Telegram 和原生 Discord 自
 
 - **相等性可靠：** 在已承诺的兼容范围内不因换 Bot 或连接错误拆分实体，也不让未验证来源静默生成可能
   碰撞的持久化键。
-- **编码稳定：** round-trip、规范输出、版本和严格失败行为由测试保护。
+- **编码稳定：** round-trip、规范输出、kind/字段边界和严格失败行为由测试保护；普通升级不改写已有编码。
 - **后端中立：** 同一 Ref 可以进入 JSON、SQL、Redis、消息队列或内存结构。
-- **公开面最小：** v0.1 不提前承诺尚未由真实消费者验证的归属、Registry 或路由抽象。
+- **公开面最小：** 当前不提前承诺尚未由真实消费者验证的归属、Registry 或路由抽象。
 
-## 关键决定与待落实细节
+## 关键决定
 
-- [ADR-0001：v0.1 采用最小实体 Ref 协议](../adr/0001-adopt-minimal-entity-ref-protocol.md)
-- [ADR-0002：由 UniRef 从 Uninfo 事实生成持久化身份](../adr/0002-generate-persistent-identity-from-uninfo-facts.md)
-- [ADR-0003：v0.1 只从已验证的 Uninfo 来源提取 Ref](../adr/0003-only-extract-from-verified-uninfo-sources.md)
-- [ADR-0004：通过可选 Alconna 集成从 Ref 派生发送目标](../adr/0004-derive-alconna-targets-from-refs.md)
-- [平台提取与目标转换支持矩阵](platform-support.md)
-- [尚待落实的协议细节](../scratch/open-questions.md)
-- [现有设计基线](../scratch/identity-design-baseline.md)
-- [来源清单](../scratch/source-inventory.md)
+- [ADR-0001：采用最小实体 Ref 协议](../adr/0001-adopt-minimal-entity-ref-protocol.md)
+- [ADR-0002：由 Uninfo 事实生成持久化身份](../adr/0002-generate-persistent-identity-from-uninfo-facts.md)
+- [ADR-0003：只从已验证的 Uninfo 来源提取 Ref](../adr/0003-only-extract-from-verified-uninfo-sources.md)
+- [ADR-0004：从 Ref 派生 Alconna Target](../adr/0004-derive-alconna-targets-from-refs.md)
+- [ADR-0005：以 namespace 表达按实体解析的最小相等域](../adr/0005-use-minimal-per-entity-identity-namespaces.md)
+- [ADR-0006：采用无前缀、无版本的稳定 Ref 编码](../adr/0006-adopt-stable-unversioned-ref-encoding.md)
+- [ADR-0007：用 RefContext 承载上下文限定的 ID 构造](../adr/0007-bind-id-construction-to-ref-context.md)
+- [ADR-0008：自动提取只承诺每个 Adapter 单 Bot](../adr/0008-limit-automatic-extraction-to-one-bot-per-adapter.md)
+- [ADR-0009：将 Alconna 设为核心依赖](../adr/0009-make-alconna-a-core-dependency.md)
+
+平台字段、namespace 取值与 Target 支持以[平台支持矩阵](platform-support.md)为准；Uninfo path 与持久化
+Scene identity 的关系见[场景身份边界](scene-path-and-durable-identity.md)。

@@ -56,6 +56,8 @@ v0.1 需要先支持少量容易验证的来源，并让其他来源以后可以
 
 ## 相关文档
 
+- [ADR-0005：以 namespace 表达按实体解析的最小相等域](0005-use-minimal-per-entity-identity-namespaces.md)扩展了首批来源：
+  来源组合通过验证后，User 与 Scene 仍可分别支持或拒绝。
 - [平台提取支持矩阵](../architecture/platform-support.md)
 - [项目边界与公开契约](../architecture/overview.md)
 - [ADR-0001：v0.1 采用最小实体 Ref 协议](0001-adopt-minimal-entity-ref-protocol.md)

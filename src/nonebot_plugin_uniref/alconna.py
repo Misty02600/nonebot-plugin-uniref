@@ -1,12 +1,17 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
+from nonebot_plugin_alconna import SupportAdapter, SupportScope, Target
+
+from ._platforms.feishu import _resolve_feishu_target_route
+from ._platforms.qqapi import _resolve_qqapi_target_route
 from .refs import SceneRef, UserRef
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from nonebot.adapters import Bot
-    from nonebot_plugin_alconna import Target
 
 
 class TargetUnavailableError(ValueError):
@@ -15,29 +20,39 @@ class TargetUnavailableError(ValueError):
 
 _ROUTE_RULES: Final = {
     "QQClient": (
-        "OneBot V11",
+        frozenset({"OneBot V11", "Milky"}),
         {"private": (False, True), "group": (False, False)},
     ),
     "Telegram": (
-        "Telegram",
+        frozenset({"Telegram"}),
         {"private": (False, True), "group": (False, False)},
     ),
     "Discord": (
-        "Discord",
+        frozenset({"Discord"}),
         {"private": (False, True), "channel_text": (True, False)},
     ),
 }
 
 
-def _validate_bot(bot: Bot | None, adapter_name: str) -> None:
+def _validate_bot(bot: Bot | None, adapter_names: frozenset[str]) -> None:
     if bot is None:
         return
     actual_adapter = bot.adapter.get_name()
-    if actual_adapter != adapter_name:
+    if actual_adapter not in adapter_names:
+        expected = ", ".join(sorted(adapter_names))
         raise TargetUnavailableError(
             f"bot adapter {actual_adapter!r} cannot route a ref requiring "
-            f"{adapter_name!r}"
+            f"one of [{expected}]"
         )
+
+
+def _verified_adapter_selector(
+    adapter_names: frozenset[str],
+) -> Callable[[Target, Bot], Awaitable[bool]]:
+    async def selector(_: Target, candidate: Bot) -> bool:
+        return candidate.adapter.get_name() in adapter_names
+
+    return selector
 
 
 def to_target(
@@ -47,56 +62,84 @@ def to_target(
 ) -> Target:
     """把稳定实体引用转换为 Alconna 发送目标。
 
-    转换只使用 Ref 与可选 Bot 中已经存在的信息，不查询平台或数据库。返回
-    Target 表示稳定的发送地址，但不保证 Bot 当前在线、具有权限或能够触达目标。
+    转换只使用 Ref 与可选 Bot 中已经存在的信息，不查询平台或数据库。App-local
+    identity namespace 会在自动选择 Bot 时约束其中记录的 AppID。返回 Target 表示
+    运行时发送目标，但不保证 Bot 当前在线、具有权限或能够触达目标。
 
     Args:
         ref: 需要转换的用户或场景引用。
-        bot: 可选的执行 Bot；提供时会验证 Adapter 并把目标绑定到该 Bot。
+        bot: 可选的执行 Bot；提供时会验证 Adapter 与必要的 identity authority。
 
     Returns:
         与 Ref 对应的 Alconna Target。
 
+    Note:
+        QQClient Ref 不绑定产生它的 Adapter；未传 bot 时会同时校验 QQClient
+        scope 与当前已验证的 Adapter，多个兼容 Bot 同时在线时不保证选中哪一个。
+        QQAPI 与飞书 open_id 的自动 Bot 选择及这里传入的 bot 会校验 AppID。
+        调用方之后若直接向
+        ``Target.send(..., bot=...)`` 传入另一个 Bot，Alconna 会把它当作显式
+        override 并跳过 Target selector；该用法不受本函数的 authority 校验保护。
+        Target 的 dump/load 也不保存 selector，应持久化 Ref 并在使用时重新转换。
+        Target 的 equality/hash 同样不比较 selector；App-qualified 地址相等性必须比较 Ref。
+
     Raises:
         TypeError: ref 不是受支持的引用类型。
-        TargetUnavailableError: scope、场景类型或 Bot 无法形成受支持的发送目标。
-        RuntimeError: 没有安装可选的 Alconna 集成依赖。
+        TargetUnavailableError: namespace、场景类型或 Bot 无法形成受支持的发送目标。
     """
     if not isinstance(ref, (UserRef, SceneRef)):
         raise TypeError(f"unsupported ref: {ref!r}")
 
     try:
-        adapter_name, scene_target_flags = _ROUTE_RULES[ref.scope]
-    except KeyError as error:
-        raise TargetUnavailableError(
-            f"scope {ref.scope!r} is not supported by the Alconna integration"
-        ) from error
-    _validate_bot(bot, adapter_name)
+        platform_route = _resolve_qqapi_target_route(ref, bot)
+        if platform_route is None:
+            platform_route = _resolve_feishu_target_route(ref, bot)
+    except (TypeError, ValueError) as error:
+        raise TargetUnavailableError(str(error)) from error
 
-    if isinstance(ref, UserRef):
-        channel, private = False, True
+    target_options: dict[str, Any] = {}
+    if platform_route is not None:
+        channel = platform_route.channel
+        private = platform_route.private
+        parent_id = platform_route.parent_id
+        self_id = None
+        target_adapter = platform_route.adapter_name
+        target_scope = platform_route.target_scope
+        target_options["selector"] = platform_route.selector
     else:
+        parent_id = ""
         try:
-            channel, private = scene_target_flags[ref.type]
+            adapter_names, scene_target_flags = _ROUTE_RULES[ref.namespace]
         except KeyError as error:
             raise TargetUnavailableError(
-                f"scene type {ref.type!r} in scope {ref.scope!r} is not a "
-                "supported send target"
+                f"namespace {ref.namespace!r} is not supported by the Alconna integration"
             ) from error
+        _validate_bot(bot, adapter_names)
+        target_scope = ref.namespace
+        target_adapter = next(iter(adapter_names)) if len(adapter_names) == 1 else None
+        self_id = bot.self_id if bot is not None else None
+        if target_adapter is None:
+            target_options["selector"] = _verified_adapter_selector(adapter_names)
 
-    try:
-        from nonebot_plugin_alconna import SupportAdapter, SupportScope, Target
-    except ImportError as error:
-        raise RuntimeError(
-            "Install nonebot-plugin-uniref[alconna] to convert refs to targets"
-        ) from error
+        if isinstance(ref, UserRef):
+            channel, private = False, True
+        else:
+            try:
+                channel, private = scene_target_flags[ref.type]
+            except KeyError as error:
+                raise TargetUnavailableError(
+                    f"scene type {ref.type!r} in namespace {ref.namespace!r} is not a "
+                    "supported send target"
+                ) from error
 
     return Target(
         ref.id,
+        parent_id,
         channel=channel,
         private=private,
-        self_id=bot.self_id if bot is not None else None,
-        scope=SupportScope(ref.scope),
-        adapter=SupportAdapter(adapter_name),
+        self_id=self_id,
+        scope=SupportScope(target_scope),
+        adapter=SupportAdapter(target_adapter) if target_adapter is not None else None,
         platform=getattr(bot, "platform", None) if bot is not None else None,
+        **target_options,
     )

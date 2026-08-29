@@ -1,0 +1,149 @@
+import asyncio
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from nonebot_plugin_uniref import (
+    SceneRef,
+    TargetUnavailableError,
+    UserRef,
+    to_target,
+)
+
+
+def _bot(self_id: str, adapter_name: str, *, platform: str | None = None) -> Any:
+    return SimpleNamespace(
+        self_id=self_id,
+        adapter=SimpleNamespace(get_name=lambda: adapter_name),
+        platform=platform,
+    )
+
+
+@pytest.mark.parametrize(
+    ("ref", "expected_adapter"),
+    [
+        (UserRef(namespace="QQClient", id="123"), None),
+        (UserRef(namespace="Telegram", id="123"), "Telegram"),
+        (UserRef(namespace="Discord", id="123"), "Discord"),
+    ],
+)
+def test_user_ref_converts_to_private_target(
+    ref: UserRef,
+    expected_adapter: str | None,
+) -> None:
+    target = to_target(ref)
+
+    assert target.id == ref.id
+    assert target.private is True
+    assert target.channel is False
+    assert target.adapter == expected_adapter
+    assert target.scope == ref.namespace
+    assert target.self_id is None
+
+
+@pytest.mark.parametrize(
+    ("ref", "channel", "private"),
+    [
+        (SceneRef(namespace="QQClient", type="private", id="123"), False, True),
+        (SceneRef(namespace="QQClient", type="group", id="456"), False, False),
+        (SceneRef(namespace="Telegram", type="group", id="456"), False, False),
+        (
+            SceneRef(namespace="Discord", type="channel_text", id="456"),
+            True,
+            False,
+        ),
+    ],
+)
+def test_sendable_scene_ref_converts_to_target(
+    ref: SceneRef,
+    channel: bool,
+    private: bool,
+) -> None:
+    target = to_target(ref)
+
+    assert target.id == ref.id
+    assert target.channel is channel
+    assert target.private is private
+
+
+def test_explicit_bot_binds_target() -> None:
+    target = to_target(
+        UserRef(namespace="Discord", id="123"),
+        bot=_bot("bot-1", "Discord", platform="discord"),
+    )
+
+    assert target.self_id == "bot-1"
+    assert target.platform == ["discord"]
+
+
+def test_mismatched_bot_is_rejected() -> None:
+    with pytest.raises(TargetUnavailableError, match="cannot route"):
+        to_target(
+            UserRef(namespace="Telegram", id="123"),
+            bot=_bot("bot-1", "Discord"),
+        )
+
+
+@pytest.mark.parametrize("adapter_name", ["OneBot V11", "Milky"])
+def test_qqclient_target_accepts_verified_runtime_adapters(
+    adapter_name: str,
+) -> None:
+    target = to_target(
+        SceneRef(namespace="QQClient", type="group", id="456"),
+        bot=_bot("bot-1", adapter_name),
+    )
+
+    assert target.scope == "QQClient"
+    assert target.adapter is None
+    assert target.self_id == "bot-1"
+
+
+@pytest.mark.parametrize("adapter_name", ["Kritor", "Mirai"])
+def test_qqclient_target_rejects_unverified_explicit_bot(
+    adapter_name: str,
+) -> None:
+    with pytest.raises(TargetUnavailableError, match="cannot route"):
+        to_target(
+            UserRef(namespace="QQClient", id="123"),
+            bot=_bot("bot-1", adapter_name),
+        )
+
+
+@pytest.mark.parametrize(
+    ("adapter_name", "expected"),
+    [
+        ("OneBot V11", True),
+        ("Milky", True),
+        ("Kritor", False),
+        ("Mirai", False),
+        ("Discord", False),
+    ],
+)
+def test_qqclient_target_only_selects_verified_adapters(
+    adapter_name: str,
+    expected: bool,
+) -> None:
+    target = to_target(UserRef(namespace="QQClient", id="123"))
+
+    assert target.selector is not None
+    assert asyncio.run(target.selector(_bot("bot-1", adapter_name))) is expected
+
+
+@pytest.mark.parametrize(
+    "ref",
+    [
+        SceneRef(namespace="QQClient", type="channel_text", id="456"),
+        SceneRef(namespace="Discord", type="guild", id="456"),
+    ],
+)
+def test_unsupported_target_shape_is_rejected(
+    ref: UserRef | SceneRef,
+) -> None:
+    with pytest.raises(TargetUnavailableError):
+        to_target(ref)
+
+
+def test_to_target_rejects_unknown_ref_type() -> None:
+    with pytest.raises(TypeError, match="unsupported ref"):
+        to_target(object())  # type: ignore[arg-type]

@@ -63,16 +63,20 @@ Category、Voice、Telegram topic 及未验证 scope 不静默生成目标。
 ## 落实与确认
 
 - 实施情况：已落实。
-- 代码：`src/nonebot_plugin_uniref/alconna.py`，顶层包使用惰性导出。
-- 自动化验证：`tests/test_alconna.py` 覆盖三种 scope、可发送 Scene、codec 后重建、显式 Bot 绑定、
+- 代码：`src/nonebot_plugin_uniref/alconna.py`；当前由顶层包直接导出，依赖策略见 ADR-0009。
+- 自动化验证：`tests/test_target.py` 覆盖三种 scope、可发送 Scene、codec 后重建、显式 Bot 绑定、
   Adapter 不匹配和所有当前拒绝路径。
 
 ## 替代关系
 
 - 部分替代：[ADR-0001：v0.1 采用最小实体 Ref 协议](0001-adopt-minimal-entity-ref-protocol.md)中“不提供 Ref
   到 Alconna Target 转换”的非目标。
+- 被部分替代：[ADR-0009：将 Alconna 设为核心依赖](0009-make-alconna-a-core-dependency.md)替代了可选依赖、
+  延迟导入和缺少依赖时运行期失败的决定；本 ADR 的 Ref→Target 派生语义继续有效。
 
 ## 相关文档
 
+- [ADR-0005：以 namespace 表达按实体解析的最小相等域](0005-use-minimal-per-entity-identity-namespaces.md)增加了能从
+  identity domain 恢复必要 AppID 的 Target 规则。
 - [项目边界与公开契约](../architecture/overview.md)
 - [平台提取与目标转换支持矩阵](../architecture/platform-support.md)

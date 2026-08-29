@@ -1,11 +1,16 @@
 # 架构决定
 
-## 当前有效
+这里只保留持续约束公开契约、持久化相等性或部署边界的当前决定。Adapter 的具体字段映射与支持范围放在
+[平台支持矩阵](../architecture/platform-support.md)，不为每次平台接入或内部 namespace 排列调整单独建立 ADR。
 
-- [ADR-0001：v0.1 采用最小实体 Ref 协议](0001-adopt-minimal-entity-ref-protocol.md) — 已采纳
-- [ADR-0002：由 UniRef 从 Uninfo 事实生成持久化身份](0002-generate-persistent-identity-from-uninfo-facts.md) — 已采纳
-- [ADR-0003：v0.1 只从已验证的 Uninfo 来源提取 Ref](0003-only-extract-from-verified-uninfo-sources.md) — 已采纳
-- [ADR-0004：通过可选 Alconna 集成从 Ref 派生发送目标](0004-derive-alconna-targets-from-refs.md) — 已采纳
+- [ADR-0001：采用最小实体 Ref 协议](0001-adopt-minimal-entity-ref-protocol.md) — 值对象与后端中立边界
+- [ADR-0002：由 Uninfo 事实生成持久化身份](0002-generate-persistent-identity-from-uninfo-facts.md) — 运行时事实与持久化身份的职责
+- [ADR-0003：只从已验证的 Uninfo 来源提取 Ref](0003-only-extract-from-verified-uninfo-sources.md) — fail-closed 来源策略
+- [ADR-0004：从 Ref 派生 Alconna Target](0004-derive-alconna-targets-from-refs.md) — 身份与运行时路由的边界
+- [ADR-0005：以 namespace 表达按实体解析的最小相等域](0005-use-minimal-per-entity-identity-namespaces.md) — User/Scene 独立解析与 namespace 组成原则
+- [ADR-0006：采用无前缀、无版本的稳定 Ref 编码](0006-adopt-stable-unversioned-ref-encoding.md) — 持久化 wire grammar
+- [ADR-0007：用 RefContext 承载上下文限定的 ID 构造](0007-bind-id-construction-to-ref-context.md) — operator、At 等已知 ID 的统一入口
+- [ADR-0008：自动提取只承诺每个 Adapter 单 Bot](0008-limit-automatic-extraction-to-one-bot-per-adapter.md) — 运行时部署前提
+- [ADR-0009：将 Alconna 设为核心依赖](0009-make-alconna-a-core-dependency.md) — 默认安装契约；部分替代 ADR-0004 的可选依赖条款
 
-Uninfo fork 与 `nonebot-plugin-uninfo-registry` 原型里的既有决定仍只作为来源历史；没有被当前 ADR
-明确采纳的部分，不自动成为 UniRef 的公开契约。
+Uninfo fork 与旧原型只作为调查来源；没有被当前 ADR 或 architecture 明确采纳的部分，不构成 UniRef 契约。

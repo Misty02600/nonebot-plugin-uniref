@@ -1,0 +1,125 @@
+import asyncio
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from nonebot_plugin_uniref import (
+    SceneRef,
+    TargetUnavailableError,
+    UserRef,
+    to_target,
+)
+
+_C2C_USER_NAMESPACE = "QQAPI:c2c:app:1"
+_SCENE_NAMESPACE = "QQAPI:app:1"
+_MEMBER_NAMESPACE = "QQAPI:group:app-1:group-1"
+_GUILD_USER_NAMESPACE = "QQAPI:guild:app:1:guild-1"
+
+
+def _bot(self_id: str, adapter_name: str, *, platform: str | None = None) -> Any:
+    return SimpleNamespace(
+        self_id=self_id,
+        adapter=SimpleNamespace(get_name=lambda: adapter_name),
+        platform=platform,
+    )
+
+
+@pytest.mark.parametrize(
+    ("ref", "channel", "private", "parent_id"),
+    [
+        (UserRef(_C2C_USER_NAMESPACE, "user-1"), False, True, ""),
+        (UserRef(_GUILD_USER_NAMESPACE, "user-1"), True, True, "guild-1"),
+        (SceneRef(_SCENE_NAMESPACE, "private", "user-1"), False, True, ""),
+        (SceneRef(_SCENE_NAMESPACE, "group", "group-1"), False, False, ""),
+        (
+            SceneRef(_SCENE_NAMESPACE, "channel_text", "channel-1"),
+            True,
+            False,
+            "",
+        ),
+    ],
+)
+def test_qqapi_ref_builds_app_bound_target(
+    ref: UserRef | SceneRef,
+    channel: bool,
+    private: bool,
+    parent_id: str,
+) -> None:
+    target = to_target(ref)
+
+    assert target.id == ref.id
+    assert target.channel is channel
+    assert target.private is private
+    assert target.parent_id == parent_id
+    assert target.adapter == "QQ"
+    assert target.scope == "QQAPI"
+    assert target.self_id is None
+
+
+def test_qqapi_group_member_is_persistable_but_not_routable() -> None:
+    with pytest.raises(TargetUnavailableError, match="cannot be converted"):
+        to_target(UserRef(_MEMBER_NAMESPACE, "member-openid"))
+
+
+def test_qqapi_explicit_bot_is_validated_without_self_id_fast_path() -> None:
+    target = to_target(
+        UserRef(_C2C_USER_NAMESPACE, "user-1"),
+        bot=_bot("app:1", "QQ", platform="qq"),
+    )
+
+    assert target.self_id is None
+    assert target.platform == ["qq"]
+
+
+@pytest.mark.parametrize(
+    ("bot", "message"),
+    [
+        (_bot("app-2", "QQ"), "AppID"),
+        (_bot("app:1", "OneBot V11"), "cannot route"),
+    ],
+)
+def test_qqapi_ref_rejects_incompatible_explicit_bot(
+    bot: Any,
+    message: str,
+) -> None:
+    with pytest.raises(TargetUnavailableError, match=message):
+        to_target(UserRef(_C2C_USER_NAMESPACE, "user-1"), bot=bot)
+
+
+@pytest.mark.parametrize(
+    ("candidate", "expected"),
+    [
+        (_bot("app:1", "QQ", platform="qq"), True),
+        (_bot("app-2", "QQ", platform="qq"), False),
+        (_bot("app:1", "OneBot V11", platform="qq"), False),
+    ],
+)
+def test_qqapi_target_selector_requires_qq_adapter_and_app(
+    candidate: Any,
+    expected: bool,
+) -> None:
+    target = to_target(UserRef(_C2C_USER_NAMESPACE, "user-1"))
+
+    assert target.selector is not None
+    assert asyncio.run(target.selector(candidate)) is expected
+
+
+@pytest.mark.parametrize(
+    "ref",
+    [
+        UserRef("QQAPI", "user-1"),
+        UserRef("QQAPI:unknown:app-1", "user-1"),
+        UserRef("QQAPI:c2c:", "user-1"),
+        UserRef("QQAPI:app-1:c2c", "member-openid"),
+        UserRef("QQAPI:group:app-1", "user-1"),
+        UserRef("QQAPI:guild:app-1", "user-1"),
+        UserRef("QQAPI:guild:app-1:", "user-1"),
+        SceneRef("QQAPI", "private", "user-1"),
+        SceneRef("QQAPI:", "group", "group-1"),
+        SceneRef(_SCENE_NAMESPACE, "channel_voice", "channel-1"),
+    ],
+)
+def test_invalid_qqapi_target_is_rejected(ref: UserRef | SceneRef) -> None:
+    with pytest.raises(TargetUnavailableError):
+        to_target(ref)

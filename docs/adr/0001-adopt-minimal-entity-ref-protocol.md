@@ -109,8 +109,10 @@ grammar、异常类型和首批安全 scope 映射在实现前落实，但不得
 
 ## 相关文档
 
+- [ADR-0005：以 namespace 表达按实体解析的最小相等域](0005-use-minimal-per-entity-identity-namespaces.md)替代了本文公开 Ref
+  字段名 `scope`；最小值对象、相等性与后端中立原则保持有效。
+- [ADR-0006：采用无前缀、无版本的稳定 Ref 编码](0006-adopt-stable-unversioned-ref-encoding.md)部分替代了
+  “编码必须具备版本”和“拒绝不支持版本”的要求；Ref kind、规范编码与严格失败语义保持有效。
 - [项目边界与公开契约](../architecture/overview.md)
 - [ADR-0004：通过可选 Alconna 集成从 Ref 派生发送目标](0004-derive-alconna-targets-from-refs.md)部分替代了
   “v0.1 不提供 Ref 到 Target 转换”的非目标；Ref 数据模型和其余决定保持有效。
-- [尚待落实的协议细节](../scratch/open-questions.md)
-- [Identity 设计理念审查](../scratch/review-identity-design-philosophy.md)

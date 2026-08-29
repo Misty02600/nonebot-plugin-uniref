@@ -14,15 +14,24 @@ from nonebot_plugin_uninfo import (
 from nonebot_plugin_uniref import (
     EventSceneRef,
     EventUserRef,
+    RefContext,
     SceneRef,
     UserRef,
     get_scene_ref,
     get_user_ref,
 )
+from nonebot_plugin_uniref._ref_context import _get_ref_context
 
 
-def _bot(self_id: str) -> Any:
-    return SimpleNamespace(self_id=self_id)
+def _bot(
+    self_id: str,
+    adapter: str | SupportAdapter = SupportAdapter.onebot11,
+) -> Any:
+    adapter_name = adapter.value if isinstance(adapter, SupportAdapter) else adapter
+    return SimpleNamespace(
+        self_id=self_id,
+        adapter=SimpleNamespace(get_name=lambda: adapter_name),
+    )
 
 
 def _session(
@@ -52,14 +61,37 @@ def _session(
     )
 
 
-def test_get_refs_from_known_uninfo_scope() -> None:
+def test_plain_context_builds_current_and_explicit_refs() -> None:
     bot = _bot("bot-1")
     session = _session()
 
-    assert get_user_ref(bot, session) == UserRef(scope="QQClient", id="123")
+    assert get_user_ref(bot, session) == UserRef(namespace="QQClient", id="123")
     assert get_scene_ref(bot, session) == SceneRef(
-        scope="QQClient", type="group", id="456"
+        namespace="QQClient", type="group", id="456"
     )
+    refs = _get_ref_context(bot, session)
+    assert refs.user("other-user") == UserRef(
+        namespace="QQClient",
+        id="other-user",
+    )
+    assert refs.scene("other-scene") == SceneRef(
+        namespace="QQClient",
+        type="group",
+        id="other-scene",
+    )
+
+
+def test_ref_context_validates_required_ids_and_current_scene_type() -> None:
+    bot = _bot("bot-1")
+    session = _session()
+    refs = _get_ref_context(bot, session)
+
+    with pytest.raises(ValueError, match="must not be empty"):
+        refs.user("")
+    with pytest.raises(ValueError, match="must not be empty"):
+        refs.scene("")
+    with pytest.raises(ValueError, match="unsupported Uninfo scene type"):
+        _get_ref_context(bot, _session(scene_type=999)).scene("scene")  # type: ignore[arg-type]
 
 
 def test_same_entity_observed_by_two_bots_has_same_ref() -> None:
@@ -70,7 +102,7 @@ def test_same_entity_observed_by_two_bots_has_same_ref() -> None:
 
 
 @pytest.mark.parametrize(
-    ("adapter", "scope", "expected_scope"),
+    ("adapter", "scope", "expected_namespace"),
     [
         (SupportAdapter.telegram.value, SupportScope.telegram.value, "Telegram"),
         (SupportAdapter.discord, SupportScope.discord, "Discord"),
@@ -79,14 +111,14 @@ def test_same_entity_observed_by_two_bots_has_same_ref() -> None:
 def test_verified_identity_sources_are_supported(
     adapter: str | SupportAdapter,
     scope: str | SupportScope,
-    expected_scope: str,
+    expected_namespace: str,
 ) -> None:
     ref = get_user_ref(
-        _bot("bot-1"),
+        _bot("bot-1", adapter),
         _session(adapter=adapter, scope=scope),
     )
 
-    assert ref == UserRef(scope=expected_scope, id="123")
+    assert ref == UserRef(namespace=expected_namespace, id="123")
 
 
 @pytest.mark.parametrize(
@@ -95,14 +127,17 @@ def test_verified_identity_sources_are_supported(
         (SupportAdapter.onebot12, SupportScope.discord),
         (SupportAdapter.satori, SupportScope.discord),
         (SupportAdapter.mirai, SupportScope.qq_client),
+        ("OneBot V11", "QQClient-v2"),
+        ("OneBot V11 v2", "QQClient"),
     ],
 )
 def test_unverified_identity_sources_are_rejected(
-    adapter: SupportAdapter, scope: SupportScope
+    adapter: str | SupportAdapter,
+    scope: str | SupportScope,
 ) -> None:
     with pytest.raises(ValueError, match="not been verified"):
         get_user_ref(
-            _bot("bot-1"),
+            _bot("bot-1", adapter),
             _session(adapter=adapter, scope=scope),
         )
 
@@ -110,6 +145,14 @@ def test_unverified_identity_sources_are_rejected(
 def test_direct_call_rejects_mismatched_bot() -> None:
     with pytest.raises(ValueError, match="does not match"):
         get_user_ref(_bot("bot-2"), _session(self_id="bot-1"))
+
+
+def test_direct_call_rejects_mismatched_adapter() -> None:
+    with pytest.raises(ValueError, match="adapter does not match"):
+        get_user_ref(
+            _bot("bot-1", SupportAdapter.discord),
+            _session(),
+        )
 
 
 def test_telegram_topic_is_rejected_when_its_id_is_parent_local() -> None:
@@ -122,12 +165,12 @@ def test_telegram_topic_is_rejected_when_its_id_is_parent_local() -> None:
     )
 
     with pytest.raises(ValueError, match="Telegram topic"):
-        get_scene_ref(_bot("bot-1"), session)
+        get_scene_ref(_bot("bot-1", SupportAdapter.telegram), session)
 
 
 def test_telegram_group_still_uses_its_chat_id() -> None:
     ref = get_scene_ref(
-        _bot("bot-1"),
+        _bot("bot-1", SupportAdapter.telegram),
         _session(
             adapter=SupportAdapter.telegram,
             scope=SupportScope.telegram,
@@ -135,12 +178,12 @@ def test_telegram_group_still_uses_its_chat_id() -> None:
         ),
     )
 
-    assert ref == SceneRef(scope="Telegram", type="group", id="-1001")
+    assert ref == SceneRef(namespace="Telegram", type="group", id="-1001")
 
 
 def test_parent_does_not_change_globally_unique_scene_ref() -> None:
     first = get_scene_ref(
-        _bot("bot-1"),
+        _bot("bot-1", SupportAdapter.discord),
         _session(
             adapter=SupportAdapter.discord,
             scope=SupportScope.discord,
@@ -149,7 +192,7 @@ def test_parent_does_not_change_globally_unique_scene_ref() -> None:
         ),
     )
     second = get_scene_ref(
-        _bot("bot-1"),
+        _bot("bot-1", SupportAdapter.discord),
         _session(
             adapter=SupportAdapter.discord,
             scope=SupportScope.discord,
@@ -158,7 +201,9 @@ def test_parent_does_not_change_globally_unique_scene_ref() -> None:
         ),
     )
 
-    assert first == second == SceneRef(scope="Discord", type="channel_text", id="456")
+    assert (
+        first == second == SceneRef(namespace="Discord", type="channel_text", id="456")
+    )
 
 
 @pytest.mark.parametrize(
@@ -175,4 +220,13 @@ def test_event_ref_alias_declares_cached_dependency(
     annotated_type, depends = get_args(alias)
     assert annotated_type is value_type
     assert depends.dependency is dependency
+    assert depends.use_cache is True
+
+
+def test_ref_context_alias_declares_cached_dependency() -> None:
+    assert get_origin(RefContext) is Annotated
+    context_type, depends = get_args(RefContext)
+    assert hasattr(context_type, "user")
+    assert hasattr(context_type, "scene")
+    assert depends.dependency is _get_ref_context
     assert depends.use_cache is True

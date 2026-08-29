@@ -35,12 +35,6 @@ nb plugin install nonebot-plugin-uniref
 pip install nonebot-plugin-uniref
 ```
 
-需要转换为 Alconna `Target` 时安装可选依赖：
-
-```console
-pip install "nonebot-plugin-uniref[alconna]"
-```
-
 ## 使用
 
 ### 获取事件中的 Ref
@@ -53,16 +47,34 @@ from nonebot_plugin_uniref import EventSceneRef, EventUserRef
 async def handle(user: EventUserRef, scene: EventSceneRef): ...
 ```
 
-也可以直接调用 `get_user_ref(bot, session)` 和 `get_scene_ref(bot, session)`。
+也可以直接调用 `get_user_ref(bot, session, event=None)` 和
+`get_scene_ref(bot, session, event=None)`；它们分别引用当前 `session.user` 和 `session.scene`。
+
+### 由已知 ID 构造 Ref
+
+At、operator 等其他对象由业务先取出平台 ID，再放入当前身份上下文：
+
+```python
+from nonebot_plugin_uniref import RefContext
+
+
+@matcher.handle()
+async def handle(refs: RefContext):
+    user = refs.user(user_id)
+    scene = refs.scene(scene_id)
+```
+
+`scene()` 沿用当前场景的类型与 ID family；UniRef 不猜测对象中的哪个字段才是稳定 ID。
 
 ### 编码与恢复 Ref
 
 ```python
 from nonebot_plugin_uniref import UserRef, decode_ref, encode_ref
 
-ref = UserRef(scope="QQClient", id="123")
+ref = UserRef(namespace="QQClient", id="123")
 value = encode_ref(ref)
 
+assert value == "user:QQClient:123"
 assert decode_ref(value) == ref
 ```
 
@@ -71,7 +83,7 @@ assert decode_ref(value) == ref
 ```python
 from nonebot_plugin_uniref import decode_ref, to_target
 
-ref = decode_ref("uniref:v1:scene:QQClient:group:456")
+ref = decode_ref("scene:QQClient:group:456")
 target = to_target(ref, bot=bot)
 ```
 
@@ -81,31 +93,38 @@ target = to_target(ref, bot=bot)
 
 ### `UserRef`
 
-| 属性 | 类型 | 含义 |
-| --- | --- | --- |
-| `scope` | str | 用户 ID 所属的身份范围 |
-| `id` | str | 用户在该范围内的 ID |
+| 属性        | 类型 | 含义                       |
+| ----------- | ---- | -------------------------- |
+| `namespace` | str  | 用户 ID 所属的身份命名空间 |
+| `id`        | str  | 用户在该范围内的 ID        |
 
 ### `SceneRef`
 
-| 属性 | 类型 | 含义 |
-| --- | --- | --- |
-| `scope` | str | 场景 ID 所属的身份范围 |
-| `type` | str | 场景类型 |
-| `id` | str | 场景在该范围内的完整 ID |
+| 属性        | 类型 | 含义                       |
+| ----------- | ---- | -------------------------- |
+| `namespace` | str  | 场景 ID 所属的身份命名空间 |
+| `type`      | str  | 场景类型                   |
+| `id`        | str  | 场景在该范围内的完整 ID    |
 
-Ref 不绑定 Bot，也不是数据库行引用。业务数据需要按 Bot 隔离时，应由业务插件自行加入 Bot 维度。
+`namespace` 表示 ID 的相等范围；同一真人在不同 namespace 中可以拥有不同的 `UserRef`。Ref 不绑定运行中
+的 Bot，也不是数据库行引用。平台 ID 仅在某个 App 内有效时，AppID 会进入 `namespace`；仅按 Bot 隔离
+业务数据时，仍由业务插件加入 Bot 维度。
 
 ## 支持的 Adapter
 
-- [x] OneBot V11
-- [x] Telegram
-- [x] Discord
+`{...}` 表示决定 ID 相等范围的平台值；`id=` 后才是实际的 `Ref.id`。Scene 类型已经由 `SceneRef.type`
+保存，所以 namespace 不再重复 `private`、`group` 或 `channel`。
 
-该列表表示已验证的自动提取与 Target 转换范围，不限制直接构造 Ref 或使用 codec。详细边界见
-[平台支持说明](docs/architecture/platform-support.md)。
+| 已验证 Adapter / 场景 | UserRef：namespace；ID | SceneRef：namespace；type；ID |
+|---|---|---|
+| OneBot V11、Milky | `QQClient`；id=QQ 号 | `QQClient`；`private`：QQ 号；`group`：群号 |
+| Telegram | `Telegram`；id=User ID | `Telegram`；`private`、`group`；id=Chat ID |
+| Discord | `Discord`；id=User Snowflake | `Discord`；`private`、`guild`、Channel；id=Snowflake |
+| QQ C2C | `QQAPI:c2c:{AppID}`；id=`user_openid` | `QQAPI:{AppID}`；`private`；id=`user_openid` |
+| QQ 群聊 | `QQAPI:group:{AppID}:{group_openid}`；id=`member_openid` | `QQAPI:{AppID}`；`group`；id=`group_openid` |
+| QQ 公开文字子频道 | `QQAPI:guild:{AppID}:{guild_id}`；id=`author.id` | `QQAPI:{AppID}`；`channel_text`；id=`channel_id` |
+| 飞书私聊 | `Feishu:{AppID}`；id=`open_id` | 同 namespace；`private`；id=`open_id` |
+| 飞书群聊 | `Feishu:{AppID}`；id=`open_id` | `Feishu`；`group`；id=`chat_id` |
 
-## 相关项目
-
-- [nonebot-plugin-uninfo](https://github.com/RF-Tar-Railt/nonebot-plugin-uninfo)：提供统一的事件会话信息
-- [nonebot-plugin-alconna](https://github.com/nonebot/plugin-alconna)：提供跨平台消息目标与消息发送
+QQ UserRef 用 `c2c` / `group` / `guild` 区分三套用户 ID。群成员按 App 和群隔离，不能直接转换为发送
+Target；频道用户按 App 和 Guild 隔离，可以转换为频道私信 Target。

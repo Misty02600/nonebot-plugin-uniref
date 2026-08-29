@@ -8,13 +8,9 @@ license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "Misty02600", email = "xiao02600@gmail.com" }]
 dependencies = [
-  "nonebot-plugin-uninfo>=0.11.1,<1.0.0",
+  "nonebot-plugin-alconna>=0.62.1,<0.63.0",
+  "nonebot-plugin-uninfo>=0.11.1,<0.12.0",
   "nonebot2>=2.5.0,<3.0.0",
-]
-
-[project.optional-dependencies]
-alconna = [
-  "nonebot-plugin-alconna>=0.62.1,<1.0.0",
 ]
 
 [project.urls]
@@ -35,7 +31,9 @@ lint = [
   "ruff>=0.14.13,<1.0.0",
 ]
 test = [
-  "nonebot-plugin-alconna>=0.62.1,<1.0.0",
+  "nonebot-adapter-feishu>=2.7.2,<2.8.0",
+  "nonebot-adapter-milky>=1.2.0,<1.3.0",
+  "nonebot-adapter-qq>=1.7.2,<1.8.0",
   "pytest>=9.0.0,<10.0.0",
 ]
 type = [
