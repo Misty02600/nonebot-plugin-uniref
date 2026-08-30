@@ -11,13 +11,13 @@
 |---|---|---|---|
 | `UserRef(namespace, id)` | 引用身份命名空间中的用户 | 不绑定运行时 Bot；同一真人在不同 namespace 中可以拥有不同 Ref | `src/nonebot_plugin_uniref/refs.py` |
 | `SceneRef(namespace, type, id)` | 引用该命名空间中的一种场景 | `id` 是完整规范标识；parent、guild 和 path 不单独参与相等性 | `src/nonebot_plugin_uniref/refs.py` |
-| `RefContext` | 把调用方提供的规范 ID 放入当前已验证的 User 或 Scene identity family | 只公开 `user(id)` / `scene(id)`；Scene 沿用当前 type，Bot、Session、Event 是内部依赖 | `src/nonebot_plugin_uniref/params.py`、`_ref_context.py`、`_platforms/` |
-| `get_user_ref(bot, session, event=None)` | 提取当前 `session.user` 的 UserRef | 不是 operator/任意角色入口；复用 RefContext 规则 | `src/nonebot_plugin_uniref/params.py` |
-| `get_scene_ref(bot, session, event=None)` | 提取当前 `session.scene` 的 SceneRef | 复用 RefContext 规则；来源或场景事实不足时失败 | `src/nonebot_plugin_uniref/params.py` |
+| `RefContext` | 把调用方提供的规范 ID 放入当前已验证的 User 或 Scene identity family | 只公开 `user(id)` / `scene(id)`；注入后显式调用它们产生的失败不会再转成 Handler skip | `src/nonebot_plugin_uniref/params.py`、`_ref_context.py`、`_platforms/` |
+| `get_user_ref(bot, session, event=None)` | 提取当前 `session.user` 的 UserRef | 不是 operator/任意角色入口；无法证明稳定身份时抛出 `RefUnavailableError` | `src/nonebot_plugin_uniref/params.py` |
+| `get_scene_ref(bot, session, event=None)` | 提取当前 `session.scene` 的 SceneRef | 无法证明稳定身份时抛出 `RefUnavailableError` | `src/nonebot_plugin_uniref/params.py` |
 | `encode_ref(ref)` | 产生稳定、可持久化的规范字符串 | 首字段是实体 kind，其余组件规范百分号编码 | `src/nonebot_plugin_uniref/codec.py` |
 | `decode_ref(value)` | 严格恢复 `UserRef` 或 `SceneRef` | 畸形输入、未知 kind 和非规范编码失败 | `src/nonebot_plugin_uniref/codec.py` |
-| `EventUserRef` / `EventSceneRef` | 在事件处理函数中注入相应 Ref | 只是 `Annotated[..., Depends(...)]` 便利入口 | `src/nonebot_plugin_uniref/params.py` |
-| `to_target(ref, bot=?)` | 从可发送 Ref 派生 Alconna Target | 随主包提供；不查询平台或保证可达性，不支持的目标明确失败 | `src/nonebot_plugin_uniref/alconna.py` |
+| `EventUserRef` / `EventSceneRef` | 在事件处理函数中注入相应 Ref | 无稳定 Ref 时跳过当前 Handler，仍暴露上下文矛盾 | `src/nonebot_plugin_uniref/params.py` |
+| `ref_to_target(ref, bot=?)` | 从可发送 Ref 派生 Alconna Target | 不查询平台或保证可达性；显式 Bot 严格约束后续选择，不支持的目标抛出 `TargetUnavailableError`（`SerializeFailed` 子类） | `src/nonebot_plugin_uniref/alconna.py` |
 
 发行包名是 `nonebot-plugin-uniref`，导入包名是 `nonebot_plugin_uniref`。
 
@@ -38,6 +38,8 @@
   Lark 当前不生成 Ref。
 - 自动提取先以 Adapter/scope 选择来源规则，再分别判断 User 与 Scene；相同来源不会让两类实体自动同时
   获得支持。
+- `RefUnavailableError` 只表示上下文事实一致但不足以生成稳定 Ref。直接调用保留该异常；事件依赖注入将其
+  转为当前 Handler skip。Bot、Session 与 Event 互相矛盾时继续报错，不静默跳过。
 - 自动提取的受支持部署形态是单进程内每个 Adapter 最多一个 Bot。同 Adapter 多 Bot 引起的 Uninfo Session
   cache authority 混淆不属于兼容承诺；Bot 与 Session 的 `self_id` 不一致时统一拒绝。
 - Ref 构造分成绝对值对象、`RefContext` 和当前 Session 便利入口三层。`UserRef` / `SceneRef` 允许已知全部
@@ -113,7 +115,7 @@ current Session IDs      RefContext
              UserRef / SceneRef
         /             \
        v               v
-encode_ref / decode_ref        to_target
+encode_ref / decode_ref        ref_to_target
        |                       |
        v                       v
   业务插件存储          Alconna Target + runtime Bot
@@ -130,6 +132,7 @@ App-local ID 的 AppID 仍进入 namespace，
 拥有业务数据库，也不负责用 Ref 解析当前资料。Alconna 集成可以用显式 Bot 绑定 Target，或者留下 Target
 scope 交给运行时选择；当 identity namespace 已证明是 App-local 时，也会从 Ref 恢复
 必须使用的 AppID。它仍不拥有 Bot 生命周期或可达性状态。
+显式 Bot 通过已验证 Adapter/产品与 `self_id` 约束 Target；同账号重连实例可以执行，其他账号不能回退。
 
 实现上，`params.py` 只保留公开 DI 参数与当前 Session 的便利入口；`_ref_context.py` 负责通用来源校验、
 Scene type 映射和平台策略编排。需要读取原始事件、区分 ID family 或校验 App/tenant authority 的复杂平台

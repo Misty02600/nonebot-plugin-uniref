@@ -11,7 +11,13 @@ from nonebot_plugin_uninfo import (
     User,
 )
 
-from nonebot_plugin_uniref import SceneRef, UserRef, get_scene_ref, get_user_ref
+from nonebot_plugin_uniref import (
+    RefUnavailableError,
+    SceneRef,
+    UserRef,
+    get_scene_ref,
+    get_user_ref,
+)
 from nonebot_plugin_uniref._ref_context import _get_ref_context
 
 
@@ -145,7 +151,7 @@ def test_qqapi_rejects_invalid_c2c_user_shapes(
         parent_id=parent_id,
     )
 
-    with pytest.raises(ValueError, match="parentless C2C private scene"):
+    with pytest.raises(RefUnavailableError, match="parentless C2C private scene"):
         get_user_ref(_bot("app-1"), session)
 
 
@@ -171,7 +177,7 @@ def test_qqapi_rejects_unsupported_scene_shapes(
         parent_id=parent_id,
     )
 
-    with pytest.raises(ValueError, match="unsupported QQAPI scene shape"):
+    with pytest.raises(RefUnavailableError, match="unsupported QQAPI scene shape"):
         get_scene_ref(_bot("app-1"), session)
 
 
@@ -189,5 +195,5 @@ def test_qqapi_group_member_rejects_ambiguous_group_authority() -> None:
         "group",
         "group:openid",
     )
-    with pytest.raises(ValueError, match="group_openid must not contain"):
+    with pytest.raises(RefUnavailableError, match="group_openid must not contain"):
         get_user_ref(bot, session)

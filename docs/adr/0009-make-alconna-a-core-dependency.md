@@ -36,6 +36,7 @@
 
 - 项目元数据：`pyproject.toml`。
 - 公开导入与 Target 构造：`src/nonebot_plugin_uniref/__init__.py`、`alconna.py`。
+- 首版发布前公开入口更名为 `ref_to_target()`；Alconna 作为核心依赖的决定不变。
 - 默认安装、测试和类型检查使用同一依赖边界。
 
 ## 替代关系

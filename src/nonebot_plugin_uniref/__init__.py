@@ -1,9 +1,10 @@
 from nonebot.plugin import PluginMetadata
 
 from .alconna import TargetUnavailableError as TargetUnavailableError
-from .alconna import to_target as to_target
+from .alconna import ref_to_target as ref_to_target
 from .codec import decode_ref as decode_ref
 from .codec import encode_ref as encode_ref
+from .exceptions import RefUnavailableError as RefUnavailableError
 from .params import EventSceneRef as EventSceneRef
 from .params import EventUserRef as EventUserRef
 from .params import RefContext as RefContext
@@ -16,6 +17,7 @@ __all__ = [
     "EventSceneRef",
     "EventUserRef",
     "RefContext",
+    "RefUnavailableError",
     "SceneRef",
     "TargetUnavailableError",
     "UserRef",
@@ -23,7 +25,7 @@ __all__ = [
     "encode_ref",
     "get_scene_ref",
     "get_user_ref",
-    "to_target",
+    "ref_to_target",
 ]
 
 __plugin_meta__ = PluginMetadata(

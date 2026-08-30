@@ -8,7 +8,7 @@ from nonebot_plugin_uniref import (
     SceneRef,
     TargetUnavailableError,
     UserRef,
-    to_target,
+    ref_to_target,
 )
 
 _APP_NAMESPACE = "Feishu:cli_app_1"
@@ -40,7 +40,7 @@ def test_feishu_ref_builds_target(
     ref: UserRef | SceneRef,
     private: bool,
 ) -> None:
-    target = to_target(ref)
+    target = ref_to_target(ref)
 
     assert target.id == ref.id
     assert target.channel is False
@@ -52,16 +52,19 @@ def test_feishu_ref_builds_target(
 
 def test_feishu_explicit_bot_respects_identity_authority() -> None:
     with pytest.raises(TargetUnavailableError, match="AppID"):
-        to_target(
+        ref_to_target(
             UserRef(_APP_NAMESPACE, "ou_user_1"),
             bot=_bot("cli_app_2"),
         )
 
-    target = to_target(
+    target = ref_to_target(
         SceneRef(_GROUP_NAMESPACE, "group", "oc_chat_1"),
         bot=_bot("cli_app_2"),
     )
     assert target.self_id is None
+    assert target.selector is not None
+    assert asyncio.run(target.selector(_bot("cli_app_2")))
+    assert not asyncio.run(target.selector(_bot("cli_app_1")))
 
 
 @pytest.mark.parametrize(
@@ -73,7 +76,7 @@ def test_feishu_explicit_bot_respects_identity_authority() -> None:
 )
 def test_feishu_target_rejects_wrong_product_or_adapter(bot: Any) -> None:
     with pytest.raises(TargetUnavailableError):
-        to_target(UserRef(_APP_NAMESPACE, "ou_user_1"), bot=bot)
+        ref_to_target(UserRef(_APP_NAMESPACE, "ou_user_1"), bot=bot)
 
 
 @pytest.mark.parametrize(
@@ -99,7 +102,7 @@ def test_feishu_target_selector_respects_product_and_app(
     candidate: Any,
     expected: bool,
 ) -> None:
-    target = to_target(ref)
+    target = ref_to_target(ref)
 
     assert target.selector is not None
     assert asyncio.run(target.selector(candidate)) is expected
@@ -118,4 +121,4 @@ def test_feishu_target_selector_respects_product_and_app(
 )
 def test_invalid_feishu_target_is_rejected(ref: UserRef | SceneRef) -> None:
     with pytest.raises(TargetUnavailableError):
-        to_target(ref)
+        ref_to_target(ref)

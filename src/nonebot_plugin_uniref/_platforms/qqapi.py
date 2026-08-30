@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Literal, TypeAlias, cast
 from nonebot.adapters import Event
 from nonebot_plugin_uninfo import SceneType, Uninfo
 
+from ..exceptions import RefUnavailableError
 from ..refs import SceneRef, UserRef
 
 if TYPE_CHECKING:
@@ -68,7 +69,7 @@ def _build_qqapi_member_namespace(app_id: str, group_openid: str) -> str:
     app_id = _validate_value(app_id, "QQAPI AppID")
     group_openid = _validate_value(group_openid, "QQAPI group_openid")
     if ":" in group_openid:
-        raise ValueError(
+        raise RefUnavailableError(
             "QQAPI group_openid must not contain ':' in a group member identity "
             "namespace"
         )
@@ -79,7 +80,7 @@ def _build_qqapi_guild_user_namespace(app_id: str, guild_id: str) -> str:
     app_id = _validate_value(app_id, "QQAPI AppID")
     guild_id = _validate_value(guild_id, "QQAPI guild_id")
     if ":" in guild_id:
-        raise ValueError(
+        raise RefUnavailableError(
             "QQAPI guild_id must not contain ':' in a guild user identity namespace"
         )
     return f"{_QQAPI_NAMESPACE_PREFIX}:{_QQAPI_GUILD_DOMAIN}:{app_id}:{guild_id}"
@@ -319,7 +320,7 @@ def _resolve_qqapi_event_facts(event: Event | None) -> _QQAPIEventFacts | None:
             )
         if interaction.chat_type == 0:
             if interaction.scene != "guild":
-                raise ValueError(
+                raise RefUnavailableError(
                     "unsupported QQAPI channel interaction scene: "
                     f"{interaction.scene!r}"
                 )
@@ -340,7 +341,7 @@ def _resolve_qqapi_event_facts(event: Event | None) -> _QQAPIEventFacts | None:
                 ),
                 application_id=application_id,
             )
-        raise ValueError(
+        raise RefUnavailableError(
             f"unsupported QQAPI interaction chat_type: {interaction.chat_type!r}"
         )
     return None
@@ -382,7 +383,7 @@ def _resolve_qqapi_user_namespace(
 ) -> str:
     if event is not None:
         if event_facts is None:
-            raise ValueError(
+            raise RefUnavailableError(
                 f"unsupported QQAPI event for persistent identity: {type(event)!r}"
             )
         _validate_qqapi_event(app_id, session, event_facts, scene_type)
@@ -390,18 +391,20 @@ def _resolve_qqapi_user_namespace(
             return _build_qqapi_member_namespace(app_id, event_facts.scene_id)
         if event_facts.user_domain == _QQAPI_GUILD_DOMAIN:
             if event_facts.parent_id is None:
-                raise ValueError("QQAPI guild user identity requires a guild_id")
+                raise RefUnavailableError(
+                    "QQAPI guild user identity requires a guild_id"
+                )
             return _build_qqapi_guild_user_namespace(
                 app_id,
                 event_facts.parent_id,
             )
         if event_facts.user_domain == _QQAPI_C2C_DOMAIN:
             return _build_qqapi_c2c_user_namespace(app_id)
-        raise ValueError("QQAPI user identity for this event is not supported")
+        raise RefUnavailableError("QQAPI user identity for this event is not supported")
 
     if scene_type == SceneType.GROUP:
         if session.scene.parent is not None:
-            raise ValueError(
+            raise RefUnavailableError(
                 "QQAPI group member UserRef requires a parentless group scene"
             )
         return _build_qqapi_member_namespace(app_id, session.scene.id)
@@ -410,7 +413,7 @@ def _resolve_qqapi_user_namespace(
         or session.scene.parent is not None
         or session.scene.id != session.user.id
     ):
-        raise ValueError(
+        raise RefUnavailableError(
             "QQAPI UserRef is only supported for a parentless C2C private scene "
             "whose scene and user IDs match"
         )
@@ -426,7 +429,7 @@ def _resolve_qqapi_scene_namespace(
 ) -> str:
     if event is not None:
         if event_facts is None:
-            raise ValueError(
+            raise RefUnavailableError(
                 f"unsupported QQAPI event for persistent identity: {type(event)!r}"
             )
         _validate_qqapi_event(app_id, session, event_facts, session_scene_type)
@@ -439,4 +442,4 @@ def _resolve_qqapi_scene_namespace(
         return _build_qqapi_scene_namespace(app_id)
     if session_scene_type == SceneType.GROUP and session.scene.parent is None:
         return _build_qqapi_scene_namespace(app_id)
-    raise ValueError("unsupported QQAPI scene shape for persistent identity")
+    raise RefUnavailableError("unsupported QQAPI scene shape for persistent identity")

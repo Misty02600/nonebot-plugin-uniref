@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, cast
 from nonebot.adapters import Event
 from nonebot_plugin_uninfo import SceneType, Uninfo
 
+from ..exceptions import RefUnavailableError
 from ..refs import SceneRef, UserRef
 
 if TYPE_CHECKING:
@@ -64,8 +65,8 @@ def _validate_domestic_feishu_bot(bot: Bot) -> None:
     is_lark = getattr(getattr(bot, "bot_config", None), "is_lark", None)
     if is_lark is not False:
         if is_lark is True:
-            raise ValueError("Lark identity is not supported")
-        raise ValueError("cannot verify whether the Feishu Bot is a Lark Bot")
+            raise RefUnavailableError("Lark identity is not supported")
+        raise RefUnavailableError("cannot verify whether the Feishu Bot is a Lark Bot")
 
 
 def _feishu_selector(
@@ -114,6 +115,7 @@ def _resolve_feishu_target_route(
             f"scene type {ref.type!r} is not a supported Feishu send target"
         )
 
+    selector_app_id = app_id
     if bot is not None:
         _validate_domestic_feishu_bot(bot)
         if app_id is not None and bot.self_id != app_id:
@@ -121,13 +123,14 @@ def _resolve_feishu_target_route(
                 f"bot self_id {bot.self_id!r} cannot route a Feishu ref for "
                 f"AppID {app_id!r}"
             )
+        selector_app_id = bot.self_id
 
     return _FeishuTargetRoute(
         adapter_name="Feishu",
         target_scope="Feishu",
         channel=False,
         private=private,
-        selector=_feishu_selector(app_id),
+        selector=_feishu_selector(selector_app_id),
     )
 
 
@@ -195,7 +198,7 @@ def _resolve_feishu_user_namespace(
 ) -> str:
     if event is not None:
         if event_facts is None:
-            raise ValueError(
+            raise RefUnavailableError(
                 f"unsupported Feishu event for persistent identity: {type(event)!r}"
             )
         _validate_feishu_event(app_id, session, event_facts, scene_type)
@@ -204,7 +207,9 @@ def _resolve_feishu_user_namespace(
         or session.scene.parent is not None
         or (scene_type == SceneType.PRIVATE and session.scene.id != session.user.id)
     ):
-        raise ValueError("unsupported Feishu scene shape for persistent user identity")
+        raise RefUnavailableError(
+            "unsupported Feishu scene shape for persistent user identity"
+        )
     return _build_feishu_app_namespace(app_id)
 
 
@@ -217,7 +222,7 @@ def _resolve_feishu_scene_namespace(
 ) -> str:
     if event is not None:
         if event_facts is None:
-            raise ValueError(
+            raise RefUnavailableError(
                 f"unsupported Feishu event for persistent identity: {type(event)!r}"
             )
         _validate_feishu_event(app_id, session, event_facts, scene_type)
@@ -226,7 +231,9 @@ def _resolve_feishu_scene_namespace(
         or session.scene.parent is not None
         or (scene_type == SceneType.PRIVATE and session.scene.id != session.user.id)
     ):
-        raise ValueError("unsupported Feishu scene shape for persistent identity")
+        raise RefUnavailableError(
+            "unsupported Feishu scene shape for persistent identity"
+        )
 
     if scene_type == SceneType.PRIVATE:
         return _build_feishu_app_namespace(app_id)

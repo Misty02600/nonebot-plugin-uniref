@@ -17,6 +17,7 @@ from ._platforms.qqapi import (
     _resolve_qqapi_scene_namespace,
     _resolve_qqapi_user_namespace,
 )
+from .exceptions import RefUnavailableError
 from .refs import SceneRef, UserRef
 
 _SourceKind = Literal["plain", "qqapi", "feishu"]
@@ -68,7 +69,8 @@ def _validate_source(bot: Bot, session: Uninfo) -> _ValidatedSource:
         已验证来源的 namespace、Bot self_id 与来源规则种类。
 
     Raises:
-        ValueError: Bot 与会话不匹配，或 Adapter 与 scope 组合不受支持。
+        RefUnavailableError: Adapter 与 scope 组合尚未验证。
+        ValueError: Bot 与会话不匹配。
         TypeError: 来源字段不是字符串。
     """
     bot_self_id = _validate_source_value(bot.self_id, "Bot self_id")
@@ -93,16 +95,16 @@ def _validate_source(bot: Bot, session: Uninfo) -> _ValidatedSource:
         "Uninfo session scope",
     )
 
+    if bot_self_id != session_self_id:
+        raise ValueError("Bot does not match the Uninfo session")
+
     rule = _VERIFIED_IDENTITY_SOURCES.get((adapter, upstream_scope))
     if rule is None:
-        raise ValueError(
+        raise RefUnavailableError(
             f"Uninfo adapter/scope pair ({adapter!r}, {upstream_scope!r}) has not been "
             "verified for persistent identity"
         )
     kind, canonical_namespace = rule
-
-    if bot_self_id != session_self_id:
-        raise ValueError("Bot does not match the Uninfo session")
 
     return _ValidatedSource(
         namespace=canonical_namespace,
@@ -116,7 +118,9 @@ def _resolve_scene_type(scene_type: SceneType) -> tuple[SceneType, str]:
         uninfo_scene_type = SceneType(scene_type)
         return uninfo_scene_type, _SCENE_TYPES[uninfo_scene_type]
     except (KeyError, ValueError) as error:
-        raise ValueError(f"unsupported Uninfo scene type: {scene_type!r}") from error
+        raise RefUnavailableError(
+            f"unsupported Uninfo scene type: {scene_type!r}"
+        ) from error
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,7 +186,7 @@ class _RefContext:
                 namespace == _TELEGRAM_NAMESPACE
                 and scene_type == SceneType.CHANNEL_TEXT
             ):
-                raise ValueError(
+                raise RefUnavailableError(
                     "Telegram topic scene IDs are local to their parent chat and are "
                     "not supported"
                 )

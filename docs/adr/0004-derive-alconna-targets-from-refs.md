@@ -64,6 +64,9 @@ Category、Voice、Telegram topic 及未验证 scope 不静默生成目标。
 
 - 实施情况：已落实。
 - 代码：`src/nonebot_plugin_uniref/alconna.py`；当前由顶层包直接导出，依赖策略见 ADR-0009。
+- 首版发布前为避免与 Uninfo 的 `to_target()` 混淆，公开入口更名为 `ref_to_target()`；Ref→Target 语义不变。
+- 首版发布前的路由审计将显式 Bot 收敛为严格 selector：同一账号重连可继续执行，其他账号不再作为回退；
+  Target 仍不保存 Bot 对象或在线状态。
 - 自动化验证：`tests/test_target.py` 覆盖三种 scope、可发送 Scene、codec 后重建、显式 Bot 绑定、
   Adapter 不匹配和所有当前拒绝路径。
 

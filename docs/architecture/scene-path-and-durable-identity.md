@@ -110,7 +110,7 @@ breaking migration 处理，不能随普通升级静默改写键。
 5. 未验证来源、未知唯一范围和无法稳定编码的复合场景必须显式拒绝。
 6. 现有 kind 的 codec grammar 与已生成 identity namespace 都是稳定契约；新增 kind/family 不能改写旧值，真正
    不兼容的变化必须另行说明迁移方式。
-7. `to_target()` 只接受能够从 Ref 无歧义恢复的受支持目标，不能把 `scene_path` 当作可拆分地址。
+7. `ref_to_target()` 只接受能够从 Ref 无歧义恢复的受支持目标，不能把 `scene_path` 当作可拆分地址。
 
 当前实现已经具备 type、kind、规范 codec、来源验证和安全拒绝，并以 QQAPI 规则验证了 per-entity
 namespace：同一个群 Session 的成员 UserRef 按 App 与群限定，群 SceneRef 则使用独立的 group namespace；

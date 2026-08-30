@@ -8,7 +8,7 @@ from nonebot_plugin_uniref import (
     SceneRef,
     TargetUnavailableError,
     UserRef,
-    to_target,
+    ref_to_target,
 )
 
 _C2C_USER_NAMESPACE = "QQAPI:c2c:app:1"
@@ -46,7 +46,7 @@ def test_qqapi_ref_builds_app_bound_target(
     private: bool,
     parent_id: str,
 ) -> None:
-    target = to_target(ref)
+    target = ref_to_target(ref)
 
     assert target.id == ref.id
     assert target.channel is channel
@@ -59,11 +59,11 @@ def test_qqapi_ref_builds_app_bound_target(
 
 def test_qqapi_group_member_is_persistable_but_not_routable() -> None:
     with pytest.raises(TargetUnavailableError, match="cannot be converted"):
-        to_target(UserRef(_MEMBER_NAMESPACE, "member-openid"))
+        ref_to_target(UserRef(_MEMBER_NAMESPACE, "member-openid"))
 
 
 def test_qqapi_explicit_bot_is_validated_without_self_id_fast_path() -> None:
-    target = to_target(
+    target = ref_to_target(
         UserRef(_C2C_USER_NAMESPACE, "user-1"),
         bot=_bot("app:1", "QQ", platform="qq"),
     )
@@ -84,7 +84,7 @@ def test_qqapi_ref_rejects_incompatible_explicit_bot(
     message: str,
 ) -> None:
     with pytest.raises(TargetUnavailableError, match=message):
-        to_target(UserRef(_C2C_USER_NAMESPACE, "user-1"), bot=bot)
+        ref_to_target(UserRef(_C2C_USER_NAMESPACE, "user-1"), bot=bot)
 
 
 @pytest.mark.parametrize(
@@ -99,7 +99,7 @@ def test_qqapi_target_selector_requires_qq_adapter_and_app(
     candidate: Any,
     expected: bool,
 ) -> None:
-    target = to_target(UserRef(_C2C_USER_NAMESPACE, "user-1"))
+    target = ref_to_target(UserRef(_C2C_USER_NAMESPACE, "user-1"))
 
     assert target.selector is not None
     assert asyncio.run(target.selector(candidate)) is expected
@@ -122,4 +122,4 @@ def test_qqapi_target_selector_requires_qq_adapter_and_app(
 )
 def test_invalid_qqapi_target_is_rejected(ref: UserRef | SceneRef) -> None:
     with pytest.raises(TargetUnavailableError):
-        to_target(ref)
+        ref_to_target(ref)

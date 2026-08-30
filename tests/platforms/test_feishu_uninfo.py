@@ -9,6 +9,7 @@ from nonebot_plugin_uninfo import SceneType
 from nonebot_plugin_uninfo.adapters.feishu.main import fetcher
 
 from nonebot_plugin_uniref import (
+    RefUnavailableError,
     SceneRef,
     UserRef,
     get_scene_ref,
@@ -149,7 +150,7 @@ def test_lark_bot_is_rejected_before_creating_refs() -> None:
     session = _fetch_session(bot, event)
 
     assert session is not None
-    with pytest.raises(ValueError, match="Lark identity is not supported"):
+    with pytest.raises(RefUnavailableError, match="Lark identity is not supported"):
         get_user_ref(bot, session, event)
 
 
@@ -160,5 +161,5 @@ def test_feishu_bot_without_product_flag_is_rejected() -> None:
     session = _fetch_session(bot, event)
 
     assert session is not None
-    with pytest.raises(ValueError, match="cannot verify"):
+    with pytest.raises(RefUnavailableError, match="cannot verify"):
         get_user_ref(bot, session, event)

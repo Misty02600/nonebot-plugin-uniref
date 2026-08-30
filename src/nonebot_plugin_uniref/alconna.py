@@ -2,7 +2,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Final
 
-from nonebot_plugin_alconna import SupportAdapter, SupportScope, Target
+from nonebot_plugin_alconna import (
+    SerializeFailed,
+    SupportAdapter,
+    SupportScope,
+    Target,
+)
 
 from ._platforms.feishu import _resolve_feishu_target_route
 from ._platforms.qqapi import _resolve_qqapi_target_route
@@ -14,7 +19,7 @@ if TYPE_CHECKING:
     from nonebot.adapters import Bot
 
 
-class TargetUnavailableError(ValueError):
+class TargetUnavailableError(SerializeFailed):
     """引用无法转换为当前支持的 Alconna 发送目标。"""
 
 
@@ -55,7 +60,20 @@ def _verified_adapter_selector(
     return selector
 
 
-def to_target(
+def _exact_bot_selector(
+    adapter_name: str,
+    self_id: str,
+) -> Callable[[Target, Bot], Awaitable[bool]]:
+    async def selector(_: Target, candidate: Bot) -> bool:
+        return (
+            candidate.adapter.get_name() == adapter_name
+            and candidate.self_id == self_id
+        )
+
+    return selector
+
+
+def ref_to_target(
     ref: UserRef | SceneRef,
     *,
     bot: Bot | None = None,
@@ -68,7 +86,8 @@ def to_target(
 
     Args:
         ref: 需要转换的用户或场景引用。
-        bot: 可选的执行 Bot；提供时会验证 Adapter 与必要的 identity authority。
+        bot: 可选的执行 Bot；提供时会验证 identity authority，并将返回的
+            Target 严格绑定到同一逻辑 Bot。
 
     Returns:
         与 Ref 对应的 Alconna Target。
@@ -77,6 +96,8 @@ def to_target(
         QQClient Ref 不绑定产生它的 Adapter；未传 bot 时会同时校验 QQClient
         scope 与当前已验证的 Adapter，多个兼容 Bot 同时在线时不保证选中哪一个。
         QQAPI 与飞书 open_id 的自动 Bot 选择及这里传入的 bot 会校验 AppID。
+        显式 bot 只绑定其 Adapter、self_id 与现有 platform 条件，不要求该
+        Bot 当前在线；同一账号重连后仍可被选择，但不会回退到其他账号。
         调用方之后若直接向
         ``Target.send(..., bot=...)`` 传入另一个 Bot，Alconna 会把它当作显式
         override 并跳过 Target selector；该用法不受本函数的 authority 校验保护。
@@ -117,8 +138,13 @@ def to_target(
         _validate_bot(bot, adapter_names)
         target_scope = ref.namespace
         target_adapter = next(iter(adapter_names)) if len(adapter_names) == 1 else None
-        self_id = bot.self_id if bot is not None else None
-        if target_adapter is None:
+        self_id = None
+        if bot is not None:
+            target_options["selector"] = _exact_bot_selector(
+                bot.adapter.get_name(),
+                bot.self_id,
+            )
+        elif target_adapter is None:
             target_options["selector"] = _verified_adapter_selector(adapter_names)
 
         if isinstance(ref, UserRef):

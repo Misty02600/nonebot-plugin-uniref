@@ -67,7 +67,9 @@ QQAPI namespace 不携带数字版本，也不在内部百分号编码 authority
 namespace 仍保留 `c2c` / `group` / `guild`。群成员与频道用户分别以 `group_openid` 和 `guild_id` 作为
 最后一层 authority；为避免分隔歧义，该层包含冒号时明确失败。调用
 `encode_ref()` 时，完整 namespace 才作为一个组件被规范编码一次。namespace 的语义与 pattern 是公开契约，
-但调用者不应自行拆分或拼接。其他组合或事件形状统一抛出 `ValueError`，包括 Guild 根场景、频道私信与
+但调用者不应自行拆分或拼接。其他尚未支持的组合或事件形状抛出 `RefUnavailableError`；由
+`EventUserRef` / `EventSceneRef` 注入时会跳过当前 Handler，直接调用则保留异常。这些情况包括 Guild
+根场景、频道私信与
 其他 QQ 频道事件，以及同一个 `Discord` 或
 `QQClient` scope 经 Satori、OneBot V12、Mirai 等尚未验证 Adapter 提供的情况。Kritor 已停止维护，明确不在
 支持范围内。频道 Session 若没有
@@ -79,7 +81,7 @@ namespace 内得到一层 `%253A`。
 
 ## Alconna Target 转换
 
-`to_target()` 只为当前已验证来源生成 Target，并在传入 Bot 时要求 Adapter 与下表一致：
+`ref_to_target()` 只为当前已验证来源生成 Target，并在传入 Bot 时要求 Adapter 与下表一致：
 
 | Ref namespace | Ref 类型或 Scene type | Target 语义 | 当前边界 |
 |---|---|---|---|
@@ -90,7 +92,7 @@ namespace 内得到一层 `%253A`。
 | `Discord` | User、private Scene | Discord 私聊用户 | 真正发送时由 Alconna/Adapter 创建 DM channel；建议显式传 Bot |
 | `Discord` | channel_text Scene | Discord 文字频道 | Channel Snowflake 全局唯一，不需要 parent 即可发送 |
 | `QQAPI:c2c:<AppID>` | User | QQ C2C 私聊 | Target selector 固定约束该 AppID；错误 AppID 的 Bot 会被拒绝 |
-| `QQAPI:group:<AppID>:<group_openid>` | User | 不支持 | 群内成员身份不包含可恢复的 C2C 收件人 ID，`to_target()` 明确失败 |
+| `QQAPI:group:<AppID>:<group_openid>` | User | 不支持 | 群内成员身份不包含可恢复的 C2C 收件人 ID，`ref_to_target()` 明确失败 |
 | `QQAPI:guild:<AppID>:<guild_id>` | User | QQ 频道私信 | ID 作为接收用户，Guild 作为 `parent_id`；Target 使用 `channel=True, private=True` |
 | `QQAPI:<AppID>` | private Scene | QQ C2C 私聊 | ID 作为 `user_openid`，Target selector 固定约束该 AppID |
 | `QQAPI:<AppID>` | group Scene | QQ 群聊 | ID 作为 `group_openid`，Target selector 固定约束该 AppID |
@@ -101,7 +103,8 @@ namespace 内得到一层 `%253A`。
 `QQClient` Ref 不记录产生它的 Adapter，因此 Target 不添加单一 `adapter`，而是组合 Alconna 0.62.1 的
 `QQClient` scope selector 与 UniRef 的已验证 Adapter selector，只接受 OneBot V11 和 Milky。当前只有一个匹配
 Bot 时会自然选中它；若同时在线多个匹配 Bot，Alconna 会随机选择，调用方要固定发送账号时应显式传入 Bot。
-显式 Bot 使用相同白名单校验。Kritor 即使也被 Alconna 归入 `QQClient`，也不会被隐式或显式选中。
+显式 Bot 使用 Adapter 与 `self_id` selector 严格约束后续选择；同账号重连可继续执行，其他账号不回退。
+Kritor 即使也被 Alconna 归入 `QQClient`，也不会被隐式或显式选中。
 
 QQAPI Ref 即使没有显式传入 Bot，也会从 identity namespace 恢复 AppID，并把它放入只接受同一 AppID 候选 Bot
 的 selector；QQAPI Target 刻意保持 `self_id=None`。原因是 Alconna 0.62.1 的 `self_id` 快路径只按全局文本
@@ -109,8 +112,9 @@ ID 取 Bot，命中时不会再检查 Adapter、scope 或 selector；若某个�
 authority 验证。强制走组合 selector 后，候选必须同时满足 QQ Adapter、QQAPI scope 与 AppID。
 
 飞书 Target 同样保持 `self_id=None`。User/private Scene 路由选择同一 AppID 的国内飞书 Bot；group Scene
-路由可选择当前支持部署中的国内飞书 Bot。两者都拒绝 `is_lark=True`。Bot 是否已加入目标群、当前权限与可达性仍由
-平台发送 API 在运行时决定。Target 的 dump/load、equality 与 hash 不保存或比较 selector，因此 App-local
+省略 Bot 时可选择兼容的国内飞书 Bot，显式传入 Bot 时只允许同一 AppID 的重连实例。两者都拒绝
+`is_lark=True`。Bot 是否已加入目标群、当前权限与可达性仍由平台发送 API 在运行时决定。Target 的
+dump/load、equality 与 hash 不保存或比较 selector，因此 App-local
 地址仍应持久化和比较 Ref，不能用派生 Target 代替。
 
 以下形状明确拒绝：Discord Guild、Category、Voice，QQClient/Telegram 的 channel Scene、QQ 群成员 User、
@@ -189,13 +193,13 @@ Target 测试模拟了两条容易漏掉的运行时分支：namespace 所属 Ap
 与 App A 相同的文本 self_id。两者都必须由组合 selector 拒绝；只有 QQ Adapter、QQAPI scope 与 AppID 全部
 匹配的候选才能被选中。
 
-这个保护覆盖 Target 的自动选择，以及显式传给 `to_target(ref, bot=...)` 的 Bot。Alconna 的
+这个保护覆盖 Target 的自动选择，以及显式传给 `ref_to_target(ref, bot=...)` 的 Bot。Alconna 的
 `target.send(..., bot=...)` 是更底层的执行者 override，会跳过 `Target.select()`；调用方若在转换后另行传入
-不同 Bot，就同时绕过了 selector。安全用法是让 Target 自动选择，或把执行 Bot 交给 `to_target()` 验证后，
+不同 Bot，就同时绕过了 selector。安全用法是让 Target 自动选择，或把执行 Bot 交给 `ref_to_target()` 验证后，
 发送时不再替换。
 
 Alconna `Target.dump()` 也不序列化 selector。QQAPI Target 不应 dump 后作为 authority-safe 地址长期保存；应
-持久化 UniRef 编码，并在每次使用时通过 `decode_ref()` → `to_target()` 重建 selector。这与 ADR-0004 中
+持久化 UniRef 编码，并在每次使用时通过 `decode_ref()` → `ref_to_target()` 重建 selector。这与 ADR-0004 中
 “Ref 是持久化数据、Target 是运行时派生物”的边界一致。
 
 `Target.__eq__`、`verify()` 与 `__hash__` 也不比较 selector。两个 AppID 不同、目标文本 ID 相同的 QQAPI

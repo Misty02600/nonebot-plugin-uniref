@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from typing import Annotated, Any, get_args, get_origin
 
 import pytest
+from nonebot.exception import SkippedException
 from nonebot_plugin_uninfo import (
     Scene,
     SceneType,
@@ -15,12 +16,18 @@ from nonebot_plugin_uniref import (
     EventSceneRef,
     EventUserRef,
     RefContext,
+    RefUnavailableError,
     SceneRef,
     UserRef,
     get_scene_ref,
     get_user_ref,
 )
 from nonebot_plugin_uniref._ref_context import _get_ref_context
+from nonebot_plugin_uniref.params import (
+    _event_ref_context,
+    _event_scene_ref,
+    _event_user_ref,
+)
 
 
 def _bot(
@@ -90,7 +97,7 @@ def test_ref_context_validates_required_ids_and_current_scene_type() -> None:
         refs.user("")
     with pytest.raises(ValueError, match="must not be empty"):
         refs.scene("")
-    with pytest.raises(ValueError, match="unsupported Uninfo scene type"):
+    with pytest.raises(RefUnavailableError, match="unsupported Uninfo scene type"):
         _get_ref_context(bot, _session(scene_type=999)).scene("scene")  # type: ignore[arg-type]
 
 
@@ -135,7 +142,7 @@ def test_unverified_identity_sources_are_rejected(
     adapter: str | SupportAdapter,
     scope: str | SupportScope,
 ) -> None:
-    with pytest.raises(ValueError, match="not been verified"):
+    with pytest.raises(RefUnavailableError, match="not been verified"):
         get_user_ref(
             _bot("bot-1", adapter),
             _session(adapter=adapter, scope=scope),
@@ -164,7 +171,7 @@ def test_telegram_topic_is_rejected_when_its_id_is_parent_local() -> None:
         parent_scene_id="-1001",
     )
 
-    with pytest.raises(ValueError, match="Telegram topic"):
+    with pytest.raises(RefUnavailableError, match="Telegram topic"):
         get_scene_ref(_bot("bot-1", SupportAdapter.telegram), session)
 
 
@@ -209,8 +216,8 @@ def test_parent_does_not_change_globally_unique_scene_ref() -> None:
 @pytest.mark.parametrize(
     ("alias", "value_type", "dependency"),
     [
-        (EventUserRef, UserRef, get_user_ref),
-        (EventSceneRef, SceneRef, get_scene_ref),
+        (EventUserRef, UserRef, _event_user_ref),
+        (EventSceneRef, SceneRef, _event_scene_ref),
     ],
 )
 def test_event_ref_alias_declares_cached_dependency(
@@ -228,5 +235,35 @@ def test_ref_context_alias_declares_cached_dependency() -> None:
     context_type, depends = get_args(RefContext)
     assert hasattr(context_type, "user")
     assert hasattr(context_type, "scene")
-    assert depends.dependency is _get_ref_context
+    assert depends.dependency is _event_ref_context
     assert depends.use_cache is True
+
+
+@pytest.mark.parametrize(
+    "dependency",
+    [_event_ref_context, _event_user_ref, _event_scene_ref],
+)
+def test_event_dependencies_skip_unavailable_context(dependency: Any) -> None:
+    with pytest.raises(SkippedException):
+        dependency(
+            _bot("bot-1", SupportAdapter.satori),
+            _session(
+                adapter=SupportAdapter.satori,
+                scope=SupportScope.discord,
+            ),
+        )
+
+
+def test_event_dependency_does_not_skip_conflicting_context() -> None:
+    with pytest.raises(ValueError, match="Bot does not match"):
+        _event_user_ref(_bot("bot-2"), _session(self_id="bot-1"))
+
+    with pytest.raises(ValueError, match="Bot does not match"):
+        _event_user_ref(
+            _bot("bot-2", SupportAdapter.satori),
+            _session(
+                self_id="bot-1",
+                adapter=SupportAdapter.satori,
+                scope=SupportScope.discord,
+            ),
+        )

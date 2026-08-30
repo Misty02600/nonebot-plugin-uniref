@@ -18,6 +18,7 @@ from nonebot_plugin_uninfo import SceneType
 from nonebot_plugin_uninfo.adapters.qq.main import fetcher
 
 from nonebot_plugin_uniref import (
+    RefUnavailableError,
     SceneRef,
     UserRef,
     get_scene_ref,
@@ -219,9 +220,9 @@ def test_qq_channel_message_produces_guild_user_and_app_scene_refs(
         type="channel_text",
         id="channel-1",
     )
-    with pytest.raises(ValueError, match="unsupported QQAPI scene shape"):
+    with pytest.raises(RefUnavailableError, match="unsupported QQAPI scene shape"):
         get_scene_ref(bot, session)
-    with pytest.raises(ValueError, match="parentless C2C private scene"):
+    with pytest.raises(RefUnavailableError, match="parentless C2C private scene"):
         get_user_ref(bot, session)
 
 
@@ -251,7 +252,7 @@ def test_qq_channel_message_subclass_is_not_implicitly_supported() -> None:
 
     session = _fetch_session(bot, event)
 
-    with pytest.raises(ValueError, match="unsupported QQAPI event"):
+    with pytest.raises(RefUnavailableError, match="unsupported QQAPI event"):
         get_scene_ref(bot, session, event)
 
 
@@ -310,7 +311,7 @@ def test_qq_channel_direct_message_remains_rejected() -> None:
     session = _fetch_session(bot, event)
 
     assert session.scene.type == SceneType.PRIVATE
-    with pytest.raises(ValueError, match="unsupported QQAPI event"):
+    with pytest.raises(RefUnavailableError, match="unsupported QQAPI event"):
         get_scene_ref(bot, session, event)
 
 
@@ -331,7 +332,7 @@ def test_qq_channel_lifecycle_event_remains_rejected() -> None:
     session = _fetch_session(bot, event)
 
     assert session.scene.type == SceneType.CHANNEL_TEXT
-    with pytest.raises(ValueError, match="unsupported QQAPI event"):
+    with pytest.raises(RefUnavailableError, match="unsupported QQAPI event"):
         get_scene_ref(bot, session, event)
 
 
