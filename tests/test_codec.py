@@ -1,6 +1,12 @@
 import pytest
 
-from nonebot_plugin_uniref import SceneRef, UserRef, decode_ref, encode_ref
+from nonebot_plugin_uniref import (
+    SceneKind,
+    SceneRef,
+    UserRef,
+    decode_ref,
+    encode_ref,
+)
 
 
 @pytest.mark.parametrize(
@@ -15,7 +21,11 @@ from nonebot_plugin_uniref import SceneRef, UserRef, decode_ref, encode_ref
             "user%2Fopenid%3A%E4%B8%80",
         ),
         (
-            SceneRef(namespace="Discord", type="channel_text", id="456"),
+            SceneRef(
+                namespace="Discord",
+                type=SceneKind.CHANNEL_TEXT,
+                id="456",
+            ),
             "scene:Discord:channel_text:456",
         ),
     ],
@@ -44,6 +54,8 @@ def test_ref_codec_preserves_unicode_normalization_forms() -> None:
         "v1:user:QQClient:123",
         "member:QQClient:123",
         "user:QQClient",
+        "scene:Discord:channel_text",
+        "scene:Discord:unknown:456",
         "user:QQClient:%31%32%33",
         "user:QQClient:%ff",
         "user::123",
@@ -62,3 +74,15 @@ def test_codec_rejects_unsupported_types() -> None:
         encode_ref(object())  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         decode_ref(b"user:QQClient:123")  # type: ignore[arg-type]
+
+
+def test_decode_ref_normalizes_raw_invalid_unicode_error() -> None:
+    with pytest.raises(ValueError, match="invalid UTF-8"):
+        decode_ref("user:QQClient:\ud800")
+
+
+def test_decode_ref_restores_scene_kind() -> None:
+    ref = decode_ref("scene:Discord:channel_text:456")
+
+    assert isinstance(ref, SceneRef)
+    assert ref.type is SceneKind.CHANNEL_TEXT

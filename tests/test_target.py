@@ -6,6 +6,7 @@ import pytest
 from nonebot_plugin_alconna import SerializeFailed, UniMessage
 
 from nonebot_plugin_uniref import (
+    SceneKind,
     SceneRef,
     TargetUnavailableError,
     UserRef,
@@ -46,11 +47,27 @@ def test_user_ref_converts_to_private_target(
 @pytest.mark.parametrize(
     ("ref", "channel", "private"),
     [
-        (SceneRef(namespace="QQClient", type="private", id="123"), False, True),
-        (SceneRef(namespace="QQClient", type="group", id="456"), False, False),
-        (SceneRef(namespace="Telegram", type="group", id="456"), False, False),
         (
-            SceneRef(namespace="Discord", type="channel_text", id="456"),
+            SceneRef(namespace="QQClient", type=SceneKind.PRIVATE, id="123"),
+            False,
+            True,
+        ),
+        (
+            SceneRef(namespace="QQClient", type=SceneKind.GROUP, id="456"),
+            False,
+            False,
+        ),
+        (
+            SceneRef(namespace="Telegram", type=SceneKind.GROUP, id="456"),
+            False,
+            False,
+        ),
+        (
+            SceneRef(
+                namespace="Discord",
+                type=SceneKind.CHANNEL_TEXT,
+                id="456",
+            ),
             True,
             False,
         ),
@@ -91,7 +108,7 @@ def test_qqclient_target_accepts_verified_runtime_adapters(
     adapter_name: str,
 ) -> None:
     target = ref_to_target(
-        SceneRef(namespace="QQClient", type="group", id="456"),
+        SceneRef(namespace="QQClient", type=SceneKind.GROUP, id="456"),
         bot=_bot("bot-1", adapter_name),
     )
 
@@ -139,8 +156,8 @@ def test_qqclient_target_only_selects_verified_adapters(
 @pytest.mark.parametrize(
     "ref",
     [
-        SceneRef(namespace="QQClient", type="channel_text", id="456"),
-        SceneRef(namespace="Discord", type="guild", id="456"),
+        SceneRef(namespace="QQClient", type=SceneKind.CHANNEL_TEXT, id="456"),
+        SceneRef(namespace="Discord", type=SceneKind.GUILD, id="456"),
     ],
 )
 def test_unsupported_target_shape_is_rejected(
@@ -157,7 +174,7 @@ def test_ref_to_target_rejects_unknown_ref_type() -> None:
 
 def test_target_unavailable_error_is_a_serialize_failure() -> None:
     with pytest.raises(SerializeFailed) as exc_info:
-        ref_to_target(SceneRef("Discord", "guild", "456"))
+        ref_to_target(SceneRef("Discord", SceneKind.GUILD, "456"))
 
     assert isinstance(exc_info.value, TargetUnavailableError)
 

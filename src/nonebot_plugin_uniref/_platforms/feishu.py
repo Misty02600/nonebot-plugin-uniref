@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from importlib import import_module
+from typing import TYPE_CHECKING, Any, cast
 
 from nonebot.adapters import Event
-from nonebot_plugin_uninfo import SceneType, Uninfo
+from nonebot_plugin_uninfo import SceneType, Session
 
 from ..exceptions import RefUnavailableError
-from ..refs import SceneRef, UserRef
+from ..refs import SceneKind, SceneRef, UserRef
+from ._types import _IdentityPolicy, _TargetRoute, _validate_value
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -24,24 +26,6 @@ class _FeishuEventFacts:
     user_id: str
     scene_id: str
     scene_type: SceneType
-
-
-@dataclass(frozen=True, slots=True)
-class _FeishuTargetRoute:
-    adapter_name: str
-    target_scope: str
-    channel: bool
-    private: bool
-    selector: Callable[[Target, Bot], Awaitable[bool]]
-    parent_id: str = ""
-
-
-def _validate_value(value: object, name: str) -> str:
-    if not isinstance(value, str):
-        raise TypeError(f"{name} must be a string")
-    if not value:
-        raise ValueError(f"{name} must not be empty")
-    return value
 
 
 def _build_feishu_app_namespace(app_id: str) -> str:
@@ -85,14 +69,14 @@ def _feishu_selector(
 def _resolve_feishu_target_route(
     ref: UserRef | SceneRef,
     bot: Bot | None,
-) -> _FeishuTargetRoute | None:
+) -> _TargetRoute | None:
     if ref.namespace != _FEISHU_NAMESPACE_PREFIX and not ref.namespace.startswith(
         f"{_FEISHU_NAMESPACE_PREFIX}:"
     ):
         return None
 
     if isinstance(ref, UserRef) or (
-        isinstance(ref, SceneRef) and ref.type == "private"
+        isinstance(ref, SceneRef) and ref.type is SceneKind.PRIVATE
     ):
         try:
             app_id = _parse_feishu_app_namespace(ref.namespace)
@@ -102,7 +86,7 @@ def _resolve_feishu_target_route(
                 "identity namespace"
             ) from error
         private = True
-    elif isinstance(ref, SceneRef) and ref.type == "group":
+    elif isinstance(ref, SceneRef) and ref.type is SceneKind.GROUP:
         if ref.namespace != _FEISHU_NAMESPACE_PREFIX:
             raise ValueError(
                 f"namespace {ref.namespace!r} is not a valid Feishu group identity "
@@ -125,7 +109,7 @@ def _resolve_feishu_target_route(
             )
         selector_app_id = bot.self_id
 
-    return _FeishuTargetRoute(
+    return _TargetRoute(
         adapter_name="Feishu",
         target_scope="Feishu",
         channel=False,
@@ -139,19 +123,18 @@ def _resolve_feishu_event_facts(event: Event | None) -> _FeishuEventFacts | None
         return None
 
     try:
-        from nonebot.adapters.feishu.event import (
-            GroupMessageEvent,
-            PrivateMessageEvent,
-        )
+        event_module = import_module("nonebot.adapters.feishu.event")
     except ModuleNotFoundError as error:
         if error.name and error.name.startswith("nonebot.adapters.feishu"):
             return None
         raise
 
+    GroupMessageEvent = event_module.GroupMessageEvent
+    PrivateMessageEvent = event_module.PrivateMessageEvent
     if type(event) not in (GroupMessageEvent, PrivateMessageEvent):
         return None
 
-    message_event = cast("GroupMessageEvent | PrivateMessageEvent", event)
+    message_event = cast(Any, event)
     app_id = _validate_value(message_event.header.app_id, "Feishu event AppID")
     user_id = _validate_value(message_event.get_user_id(), "Feishu sender open_id")
     if type(event) is GroupMessageEvent:
@@ -174,7 +157,7 @@ def _resolve_feishu_event_facts(event: Event | None) -> _FeishuEventFacts | None
 
 def _validate_feishu_event(
     app_id: str,
-    session: Uninfo,
+    session: Session,
     facts: _FeishuEventFacts,
     scene_type: SceneType,
 ) -> None:
@@ -191,7 +174,7 @@ def _validate_feishu_event(
 
 def _resolve_feishu_user_namespace(
     app_id: str,
-    session: Uninfo,
+    session: Session,
     event: Event | None,
     event_facts: _FeishuEventFacts | None,
     scene_type: SceneType,
@@ -215,7 +198,7 @@ def _resolve_feishu_user_namespace(
 
 def _resolve_feishu_scene_namespace(
     app_id: str,
-    session: Uninfo,
+    session: Session,
     event: Event | None,
     event_facts: _FeishuEventFacts | None,
     scene_type: SceneType,
@@ -238,3 +221,33 @@ def _resolve_feishu_scene_namespace(
     if scene_type == SceneType.PRIVATE:
         return _build_feishu_app_namespace(app_id)
     return _FEISHU_NAMESPACE_PREFIX
+
+
+def _build_feishu_identity_policy(
+    bot: Bot,
+    session: Session,
+    event: Event | None,
+) -> _IdentityPolicy:
+    _validate_domestic_feishu_bot(bot)
+    event_facts = _resolve_feishu_event_facts(event)
+    app_id = bot.self_id
+
+    def user_namespace(scene_type: SceneType) -> str:
+        return _resolve_feishu_user_namespace(
+            app_id,
+            session,
+            event,
+            event_facts,
+            scene_type,
+        )
+
+    def scene_namespace(scene_type: SceneType) -> str:
+        return _resolve_feishu_scene_namespace(
+            app_id,
+            session,
+            event,
+            event_facts,
+            scene_type,
+        )
+
+    return _IdentityPolicy(user_namespace, scene_namespace)

@@ -42,7 +42,7 @@ User 和 Scene 还可能来自不同 ID family：例如 QQ 群成员按 App 与�
 
 ## 落实与确认
 
-- 实现位置：`src/nonebot_plugin_uniref/refs.py`、`_ref_context.py` 与 `_platforms/`。
+- 实现位置：`src/nonebot_plugin_uniref/refs.py` 与 `_platforms/`。
 - 自动化验证：Ref 相等性、QQAPI/飞书 namespace、跨 App/群/Guild 隔离、来源拒绝和 Target 路由。
 
 ## 替代与扩展关系

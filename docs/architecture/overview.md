@@ -10,8 +10,8 @@
 | 能力或公开入口 | 对外含义 | 关键边界 | 主要实现位置 |
 |---|---|---|---|
 | `UserRef(namespace, id)` | 引用身份命名空间中的用户 | 不绑定运行时 Bot；同一真人在不同 namespace 中可以拥有不同 Ref | `src/nonebot_plugin_uniref/refs.py` |
-| `SceneRef(namespace, type, id)` | 引用该命名空间中的一种场景 | `id` 是完整规范标识；parent、guild 和 path 不单独参与相等性 | `src/nonebot_plugin_uniref/refs.py` |
-| `RefContext` | 把调用方提供的规范 ID 放入当前已验证的 User 或 Scene identity family | 只公开 `user(id)` / `scene(id)`；注入后显式调用它们产生的失败不会再转成 Handler skip | `src/nonebot_plugin_uniref/params.py`、`_ref_context.py`、`_platforms/` |
+| `SceneRef(namespace, type, id)` | 引用该命名空间中的一种场景 | `type` 使用 UniRef 自有的 `SceneKind`；`id` 是完整规范标识；parent、guild 和 path 不单独参与相等性 | `src/nonebot_plugin_uniref/refs.py` |
+| `RefContext` | 把调用方提供的规范 ID 放入当前已验证的 User 或 Scene identity family | 只公开 `user(id)` / `scene(id)`；注入后显式调用它们产生的失败不会再转成 Handler skip | `src/nonebot_plugin_uniref/params.py`、`_platforms/context.py` |
 | `get_user_ref(bot, session, event=None)` | 提取当前 `session.user` 的 UserRef | 不是 operator/任意角色入口；无法证明稳定身份时抛出 `RefUnavailableError` | `src/nonebot_plugin_uniref/params.py` |
 | `get_scene_ref(bot, session, event=None)` | 提取当前 `session.scene` 的 SceneRef | 无法证明稳定身份时抛出 `RefUnavailableError` | `src/nonebot_plugin_uniref/params.py` |
 | `encode_ref(ref)` | 产生稳定、可持久化的规范字符串 | 首字段是实体 kind，其余组件规范百分号编码 | `src/nonebot_plugin_uniref/codec.py` |
@@ -27,15 +27,12 @@
   authority。同一真人在不同 namespace 中可以拥有不同的 `UserRef`。
 - namespace 只保存不能从 Ref kind、`SceneRef.type` 或 `Ref.id` 推导出的相等维度；真正的对象 ID 始终位于
   `Ref.id`。同一 Session 中的 `UserRef` 与 `SceneRef` 不要求使用相同 namespace。
+- `SceneRef.type` 是封闭的 `SceneKind`，与 Uninfo 的 `SceneType` 分属持久化模型和运行时事实；提取层显式
+  转换两者，codec 只保存 `SceneKind.value` 并拒绝未知种类。
 - namespace 的语义与受支持 pattern 是公开契约，但调用方不应拆分、拼接内部组件。它不保证等于 Uninfo
   `SupportScope.value`；QQAPI 等复合 namespace 使用有语义的 ID family 区分规则。
-- QQAPI User 使用 `QQAPI:c2c:<AppID>`、`QQAPI:group:<AppID>:<group_openid>` 或
-  `QQAPI:guild:<AppID>:<guild_id>` 区分三套用户身份；所有已支持 Scene 使用 `QQAPI:<AppID>`，由
-  `SceneRef.type` 区分私聊、群聊与公开文字子频道。群成员与频道用户分别按群和 Guild 限定；只有外层
-  `encode_ref()` 对完整 namespace 编码一次。
-- 国内飞书 User/private Scene 使用 `Feishu:<AppID>`，group Scene 使用 `Feishu`。前者按 App 隔离用户，
-  后者表示不属于单个 App 的群实体；当前只支持 `open_id` 用户身份，因此不预留 `open-id` family 标签；
-  Lark 当前不生成 Ref。
+- 各平台的 ID family、authority、namespace pattern 与 Target 能力统一由
+  [平台支持矩阵](platform-support.md)维护；overview 只保留跨平台不变量。
 - 自动提取先以 Adapter/scope 选择来源规则，再分别判断 User 与 Scene；相同来源不会让两类实体自动同时
   获得支持。
 - `RefUnavailableError` 只表示上下文事实一致但不足以生成稳定 Ref。直接调用保留该异常；事件依赖注入将其
@@ -134,12 +131,16 @@ scope 交给运行时选择；当 identity namespace 已证明是 App-local 时�
 必须使用的 AppID。它仍不拥有 Bot 生命周期或可达性状态。
 显式 Bot 通过已验证 Adapter/产品与 `self_id` 约束 Target；同账号重连实例可以执行，其他账号不能回退。
 
-实现上，`params.py` 只保留公开 DI 参数与当前 Session 的便利入口；`_ref_context.py` 负责通用来源校验、
-Scene type 映射和平台策略编排。需要读取原始事件、区分 ID family 或校验 App/tenant authority 的复杂平台
-放入私有 `_platforms/<platform>.py`。当前
-`_platforms/qqapi.py` 与 `_platforms/feishu.py` 分别集中各自的事件事实、User/Scene policy、namespace 与
-Ref→Target 路由；`alconna.py` 保留共享 Target 入口与统一构造。两者尚未稳定重复成同一种策略接口，
-因此不增加 Provider、Protocol 或动态 Registry；只有外部包确实需要无修改注册平台时，才考虑 Registry。
+实现上，`params.py` 只保留公开 DI 参数与当前 Session 的便利入口；`_platforms/context.py` 负责通用来源
+校验、Scene type 映射和平台策略编排。需要读取原始事件、区分 ID family 或校验 App/tenant authority 的
+复杂平台放入同目录的 `<platform>.py`。每个平台返回同一种私有 identity policy；`_RefContext` 只保存当前
+来源的一份 policy。Ref→Target 则先解析为统一的私有 route，再由 `alconna.py` 构造 Target；平台 resolver
+使用静态列表，不提供 Provider、Protocol、动态 Registry 或第三方注册 API。
+
+这里按持久化身份平台而不是 NoneBot Adapter 分文件：OneBot V11 与 Milky 可以共同产生 `QQClient` Ref，
+而一个通用 Adapter 也可能承载多个不相等的平台身份。Adapter 只作为来源规则中的验证维度；只有引入新的
+局部 ID 约束、复杂 authority 或不能由静态表表达的 Target 语义时，才增加平台模块；简单的一一映射继续
+留在静态表中。
 
 当前已知的特殊边界是 Telegram topic：Uninfo 提供的 thread ID 只在 parent chat 内唯一，而项目尚未定义
 稳定的复合 ID 格式，因此 `RefContext.scene()` 与 `get_scene_ref()` 会显式拒绝

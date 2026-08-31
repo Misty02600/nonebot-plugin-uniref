@@ -1,8 +1,8 @@
 from types import SimpleNamespace
-from typing import Annotated, Any, get_args, get_origin
+from typing import Any
 
 import pytest
-from nonebot.exception import SkippedException
+from nonebot.adapters.qq.event import ChannelCreateEvent
 from nonebot_plugin_uninfo import (
     Scene,
     SceneType,
@@ -13,21 +13,14 @@ from nonebot_plugin_uninfo import (
 )
 
 from nonebot_plugin_uniref import (
-    EventSceneRef,
-    EventUserRef,
-    RefContext,
     RefUnavailableError,
+    SceneKind,
     SceneRef,
     UserRef,
     get_scene_ref,
     get_user_ref,
 )
-from nonebot_plugin_uniref._ref_context import _get_ref_context
-from nonebot_plugin_uniref.params import (
-    _event_ref_context,
-    _event_scene_ref,
-    _event_user_ref,
-)
+from nonebot_plugin_uniref._platforms.context import _get_ref_context
 
 
 def _bot(
@@ -74,7 +67,7 @@ def test_plain_context_builds_current_and_explicit_refs() -> None:
 
     assert get_user_ref(bot, session) == UserRef(namespace="QQClient", id="123")
     assert get_scene_ref(bot, session) == SceneRef(
-        namespace="QQClient", type="group", id="456"
+        namespace="QQClient", type=SceneKind.GROUP, id="456"
     )
     refs = _get_ref_context(bot, session)
     assert refs.user("other-user") == UserRef(
@@ -83,7 +76,7 @@ def test_plain_context_builds_current_and_explicit_refs() -> None:
     )
     assert refs.scene("other-scene") == SceneRef(
         namespace="QQClient",
-        type="group",
+        type=SceneKind.GROUP,
         id="other-scene",
     )
 
@@ -162,6 +155,23 @@ def test_direct_call_rejects_mismatched_adapter() -> None:
         )
 
 
+def test_direct_call_rejects_event_from_another_adapter() -> None:
+    event = ChannelCreateEvent.model_validate(
+        {
+            "id": "channel-1",
+            "guild_id": "guild-1",
+            "name": "channel",
+            "type": 10005,
+            "sub_type": 0,
+            "position": 0,
+            "op_user_id": "operator-1",
+        }
+    )
+
+    with pytest.raises(ValueError, match="Event does not match"):
+        get_user_ref(_bot("bot-1"), _session(), event)
+
+
 def test_telegram_topic_is_rejected_when_its_id_is_parent_local() -> None:
     session = _session(
         adapter=SupportAdapter.telegram,
@@ -185,7 +195,11 @@ def test_telegram_group_still_uses_its_chat_id() -> None:
         ),
     )
 
-    assert ref == SceneRef(namespace="Telegram", type="group", id="-1001")
+    assert ref == SceneRef(
+        namespace="Telegram",
+        type=SceneKind.GROUP,
+        id="-1001",
+    )
 
 
 def test_parent_does_not_change_globally_unique_scene_ref() -> None:
@@ -209,61 +223,11 @@ def test_parent_does_not_change_globally_unique_scene_ref() -> None:
     )
 
     assert (
-        first == second == SceneRef(namespace="Discord", type="channel_text", id="456")
+        first
+        == second
+        == SceneRef(
+            namespace="Discord",
+            type=SceneKind.CHANNEL_TEXT,
+            id="456",
+        )
     )
-
-
-@pytest.mark.parametrize(
-    ("alias", "value_type", "dependency"),
-    [
-        (EventUserRef, UserRef, _event_user_ref),
-        (EventSceneRef, SceneRef, _event_scene_ref),
-    ],
-)
-def test_event_ref_alias_declares_cached_dependency(
-    alias: Any, value_type: type, dependency: Any
-) -> None:
-    assert get_origin(alias) is Annotated
-    annotated_type, depends = get_args(alias)
-    assert annotated_type is value_type
-    assert depends.dependency is dependency
-    assert depends.use_cache is True
-
-
-def test_ref_context_alias_declares_cached_dependency() -> None:
-    assert get_origin(RefContext) is Annotated
-    context_type, depends = get_args(RefContext)
-    assert hasattr(context_type, "user")
-    assert hasattr(context_type, "scene")
-    assert depends.dependency is _event_ref_context
-    assert depends.use_cache is True
-
-
-@pytest.mark.parametrize(
-    "dependency",
-    [_event_ref_context, _event_user_ref, _event_scene_ref],
-)
-def test_event_dependencies_skip_unavailable_context(dependency: Any) -> None:
-    with pytest.raises(SkippedException):
-        dependency(
-            _bot("bot-1", SupportAdapter.satori),
-            _session(
-                adapter=SupportAdapter.satori,
-                scope=SupportScope.discord,
-            ),
-        )
-
-
-def test_event_dependency_does_not_skip_conflicting_context() -> None:
-    with pytest.raises(ValueError, match="Bot does not match"):
-        _event_user_ref(_bot("bot-2"), _session(self_id="bot-1"))
-
-    with pytest.raises(ValueError, match="Bot does not match"):
-        _event_user_ref(
-            _bot("bot-2", SupportAdapter.satori),
-            _session(
-                self_id="bot-1",
-                adapter=SupportAdapter.satori,
-                scope=SupportScope.discord,
-            ),
-        )

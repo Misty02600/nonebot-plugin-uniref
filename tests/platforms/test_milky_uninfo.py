@@ -5,7 +5,13 @@ from typing import Any
 from nonebot.adapters.milky.event import FriendMessageEvent, GroupMessageEvent
 from nonebot_plugin_uninfo.adapters.milky.main import fetcher
 
-from nonebot_plugin_uniref import SceneRef, UserRef, get_scene_ref, get_user_ref
+from nonebot_plugin_uniref import (
+    SceneKind,
+    SceneRef,
+    UserRef,
+    get_scene_ref,
+    get_user_ref,
+)
 
 
 def _bot(self_id: str = "10000") -> Any:
@@ -90,7 +96,7 @@ def test_milky_friend_message_produces_qqclient_refs() -> None:
     assert get_user_ref(bot, session) == UserRef(namespace="QQClient", id="12345")
     assert get_scene_ref(bot, session) == SceneRef(
         namespace="QQClient",
-        type="private",
+        type=SceneKind.PRIVATE,
         id="12345",
     )
 
@@ -102,6 +108,6 @@ def test_milky_group_message_produces_qqclient_refs() -> None:
     assert get_user_ref(bot, session) == UserRef(namespace="QQClient", id="12345")
     assert get_scene_ref(bot, session) == SceneRef(
         namespace="QQClient",
-        type="group",
+        type=SceneKind.GROUP,
         id="67890",
     )

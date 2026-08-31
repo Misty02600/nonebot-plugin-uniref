@@ -33,7 +33,8 @@ Uninfo 0.11.1 把 `scene_path` 描述为类似 `event.get_session_id()` 的会�
 同一 `QQClient` scope 下，私聊用户 `123` 和群 `123` 都可以得到 `scene_path="123"`。用户号与群号属于不同
 实体种类，没有不重叠保证；如果 User 与 Scene 共用同一存储，私聊 Scene 还会与同 ID 的 User 得到相同二元组。
 
-UniRef 的 `SceneRef.type` 和 codec 中的 `user` / `scene` kind 是相等性与解码字段，不是展示资料。
+UniRef 的 `SceneRef.type` 使用项目自有的 `SceneKind`；它和 codec 中的 `user` / `scene` kind 都是相等性与
+解码字段，不是展示资料，也不直接保存 Uninfo `SceneType` 的整数值。
 
 ### 下划线拼接不是无碰撞编码
 
@@ -79,7 +80,7 @@ UniRef 必须分别解析其 namespace；无法证明时应拒绝，而不是让
 `scene_path` 没有公开的稳定 grammar、字段边界、规范转义或严格 decoder。Uninfo 改变路径算法时，调用者
 也没有一个由该格式所有者负责的兼容或迁移契约。UniRef codec 虽然不把数字版本写入每个值，仍明确固定
 User/Scene kind、字段数量和规范编码，并对未知 kind、字段缺失和非规范输入显式失败；不兼容变化必须作为
-breaking migration 处理，不能随普通升级静默改写键。
+breaking release 明确兼容与数据处理边界，不能随普通升级静默改写键。
 
 ### 会话路径不足以恢复发送目标
 
@@ -109,7 +110,7 @@ breaking migration 处理，不能随普通升级静默改写键。
 4. parent、guild、Bot 和 Adapter 只有在决定实体相等性时才能进入 Ref；查询、拓扑和路由上下文保持独立。
 5. 未验证来源、未知唯一范围和无法稳定编码的复合场景必须显式拒绝。
 6. 现有 kind 的 codec grammar 与已生成 identity namespace 都是稳定契约；新增 kind/family 不能改写旧值，真正
-   不兼容的变化必须另行说明迁移方式。
+   不兼容的变化必须另行明确兼容、迁移或拒绝边界。
 7. `ref_to_target()` 只接受能够从 Ref 无歧义恢复的受支持目标，不能把 `scene_path` 当作可拆分地址。
 
 当前实现已经具备 type、kind、规范 codec、来源验证和安全拒绝，并以 QQAPI 规则验证了 per-entity

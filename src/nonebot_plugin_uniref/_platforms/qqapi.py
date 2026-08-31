@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, TypeAlias, cast
+from importlib import import_module
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias, cast
 
 from nonebot.adapters import Event
-from nonebot_plugin_uninfo import SceneType, Uninfo
+from nonebot_plugin_uninfo import SceneType, Session
 
 from ..exceptions import RefUnavailableError
-from ..refs import SceneRef, UserRef
+from ..refs import SceneKind, SceneRef, UserRef
+from ._types import _IdentityPolicy, _TargetRoute, _validate_value
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -35,24 +37,6 @@ class _QQAPIEventFacts:
     scene_type: SceneType
     parent_id: str | None = None
     application_id: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class _QQAPITargetRoute:
-    adapter_name: str
-    target_scope: str
-    channel: bool
-    private: bool
-    selector: Callable[[Target, Bot], Awaitable[bool]]
-    parent_id: str = ""
-
-
-def _validate_value(value: object, name: str) -> str:
-    if not isinstance(value, str):
-        raise TypeError(f"{name} must be a string")
-    if not value:
-        raise ValueError(f"{name} must not be empty")
-    return value
 
 
 def _build_qqapi_c2c_user_namespace(app_id: str) -> str:
@@ -138,7 +122,7 @@ def _qqapi_app_selector(
 def _resolve_qqapi_target_route(
     ref: UserRef | SceneRef,
     bot: Bot | None,
-) -> _QQAPITargetRoute | None:
+) -> _TargetRoute | None:
     if ref.namespace != _QQAPI_NAMESPACE_PREFIX and not ref.namespace.startswith(
         f"{_QQAPI_NAMESPACE_PREFIX}:"
     ):
@@ -187,11 +171,11 @@ def _resolve_qqapi_target_route(
                 f"namespace {ref.namespace!r} is not a valid QQAPI scene identity "
                 "namespace"
             ) from error
-        if ref.type == "private":
+        if ref.type is SceneKind.PRIVATE:
             channel, private = False, True
-        elif ref.type == "group":
+        elif ref.type is SceneKind.GROUP:
             channel, private = False, False
-        elif ref.type == "channel_text":
+        elif ref.type is SceneKind.CHANNEL_TEXT:
             channel, private = True, False
         else:
             raise ValueError(
@@ -211,7 +195,7 @@ def _resolve_qqapi_target_route(
                 f"AppID {app_id!r}"
             )
 
-    return _QQAPITargetRoute(
+    return _TargetRoute(
         adapter_name="QQ",
         target_scope=_QQAPI_NAMESPACE_PREFIX,
         channel=channel,
@@ -226,21 +210,20 @@ def _resolve_qqapi_event_facts(event: Event | None) -> _QQAPIEventFacts | None:
         return None
 
     try:
-        from nonebot.adapters.qq.event import (
-            AtMessageCreateEvent,
-            C2CMessageCreateEvent,
-            GroupAtMessageCreateEvent,
-            GroupMessageCreateEvent,
-            InteractionCreateEvent,
-            MessageCreateEvent,
-        )
+        event_module = import_module("nonebot.adapters.qq.event")
     except ModuleNotFoundError as error:
         if error.name and error.name.startswith("nonebot.adapters.qq"):
             return None
         raise
 
+    AtMessageCreateEvent = event_module.AtMessageCreateEvent
+    C2CMessageCreateEvent = event_module.C2CMessageCreateEvent
+    GroupAtMessageCreateEvent = event_module.GroupAtMessageCreateEvent
+    GroupMessageCreateEvent = event_module.GroupMessageCreateEvent
+    InteractionCreateEvent = event_module.InteractionCreateEvent
+    MessageCreateEvent = event_module.MessageCreateEvent
     if type(event) is C2CMessageCreateEvent:
-        c2c_event = cast("C2CMessageCreateEvent", event)
+        c2c_event = cast(Any, event)
         user_openid = _validate_value(
             c2c_event.author.user_openid,
             "QQAPI C2C user_openid",
@@ -252,10 +235,7 @@ def _resolve_qqapi_event_facts(event: Event | None) -> _QQAPIEventFacts | None:
             scene_type=SceneType.PRIVATE,
         )
     if type(event) in (GroupMessageCreateEvent, GroupAtMessageCreateEvent):
-        group_event = cast(
-            "GroupMessageCreateEvent | GroupAtMessageCreateEvent",
-            event,
-        )
+        group_event = cast(Any, event)
         return _QQAPIEventFacts(
             user_id=_validate_value(
                 group_event.author.member_openid,
@@ -269,7 +249,7 @@ def _resolve_qqapi_event_facts(event: Event | None) -> _QQAPIEventFacts | None:
             scene_type=SceneType.GROUP,
         )
     if type(event) in (MessageCreateEvent, AtMessageCreateEvent):
-        channel_event = cast("MessageCreateEvent | AtMessageCreateEvent", event)
+        channel_event = cast(Any, event)
         return _QQAPIEventFacts(
             user_id=_validate_value(
                 channel_event.author.id,
@@ -287,7 +267,7 @@ def _resolve_qqapi_event_facts(event: Event | None) -> _QQAPIEventFacts | None:
             ),
         )
     if type(event) is InteractionCreateEvent:
-        interaction = cast("InteractionCreateEvent", event)
+        interaction = cast(Any, event)
         application_id = _validate_value(
             interaction.application_id,
             "QQAPI event application_id",
@@ -349,7 +329,7 @@ def _resolve_qqapi_event_facts(event: Event | None) -> _QQAPIEventFacts | None:
 
 def _validate_qqapi_event(
     app_id: str,
-    session: Uninfo,
+    session: Session,
     facts: _QQAPIEventFacts,
     scene_type: SceneType,
 ) -> None:
@@ -376,7 +356,7 @@ def _validate_qqapi_event(
 
 def _resolve_qqapi_user_namespace(
     app_id: str,
-    session: Uninfo,
+    session: Session,
     event: Event | None,
     event_facts: _QQAPIEventFacts | None,
     scene_type: SceneType,
@@ -422,7 +402,7 @@ def _resolve_qqapi_user_namespace(
 
 def _resolve_qqapi_scene_namespace(
     app_id: str,
-    session: Uninfo,
+    session: Session,
     event: Event | None,
     event_facts: _QQAPIEventFacts | None,
     session_scene_type: SceneType,
@@ -443,3 +423,32 @@ def _resolve_qqapi_scene_namespace(
     if session_scene_type == SceneType.GROUP and session.scene.parent is None:
         return _build_qqapi_scene_namespace(app_id)
     raise RefUnavailableError("unsupported QQAPI scene shape for persistent identity")
+
+
+def _build_qqapi_identity_policy(
+    bot: Bot,
+    session: Session,
+    event: Event | None,
+) -> _IdentityPolicy:
+    event_facts = _resolve_qqapi_event_facts(event)
+    app_id = bot.self_id
+
+    def user_namespace(scene_type: SceneType) -> str:
+        return _resolve_qqapi_user_namespace(
+            app_id,
+            session,
+            event,
+            event_facts,
+            scene_type,
+        )
+
+    def scene_namespace(scene_type: SceneType) -> str:
+        return _resolve_qqapi_scene_namespace(
+            app_id,
+            session,
+            event,
+            event_facts,
+            scene_type,
+        )
+
+    return _IdentityPolicy(user_namespace, scene_namespace)

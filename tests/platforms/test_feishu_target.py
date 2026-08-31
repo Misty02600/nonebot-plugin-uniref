@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from nonebot_plugin_uniref import (
+    SceneKind,
     SceneRef,
     TargetUnavailableError,
     UserRef,
@@ -32,8 +33,8 @@ def _bot(
     ("ref", "private"),
     [
         (UserRef(_APP_NAMESPACE, "ou_user_1"), True),
-        (SceneRef(_APP_NAMESPACE, "private", "ou_user_1"), True),
-        (SceneRef(_GROUP_NAMESPACE, "group", "oc_chat_1"), False),
+        (SceneRef(_APP_NAMESPACE, SceneKind.PRIVATE, "ou_user_1"), True),
+        (SceneRef(_GROUP_NAMESPACE, SceneKind.GROUP, "oc_chat_1"), False),
     ],
 )
 def test_feishu_ref_builds_target(
@@ -58,7 +59,7 @@ def test_feishu_explicit_bot_respects_identity_authority() -> None:
         )
 
     target = ref_to_target(
-        SceneRef(_GROUP_NAMESPACE, "group", "oc_chat_1"),
+        SceneRef(_GROUP_NAMESPACE, SceneKind.GROUP, "oc_chat_1"),
         bot=_bot("cli_app_2"),
     )
     assert target.self_id is None
@@ -89,9 +90,13 @@ def test_feishu_target_rejects_wrong_product_or_adapter(bot: Any) -> None:
             _bot("cli_app_1", is_lark=True),
             False,
         ),
-        (SceneRef(_GROUP_NAMESPACE, "group", "oc_chat_1"), _bot("any-app"), True),
         (
-            SceneRef(_GROUP_NAMESPACE, "group", "oc_chat_1"),
+            SceneRef(_GROUP_NAMESPACE, SceneKind.GROUP, "oc_chat_1"),
+            _bot("any-app"),
+            True,
+        ),
+        (
+            SceneRef(_GROUP_NAMESPACE, SceneKind.GROUP, "oc_chat_1"),
             _bot("any-app", is_lark=True),
             False,
         ),
@@ -114,9 +119,9 @@ def test_feishu_target_selector_respects_product_and_app(
         UserRef("Feishu", "ou_user_1"),
         UserRef("Feishu:", "ou_user_1"),
         UserRef("FeishuX:cli_app_1", "ou_user_1"),
-        SceneRef(_APP_NAMESPACE, "group", "oc_chat_1"),
-        SceneRef(_GROUP_NAMESPACE, "private", "ou_user_1"),
-        SceneRef(_APP_NAMESPACE, "channel_text", "oc_chat_1"),
+        SceneRef(_APP_NAMESPACE, SceneKind.GROUP, "oc_chat_1"),
+        SceneRef(_GROUP_NAMESPACE, SceneKind.PRIVATE, "ou_user_1"),
+        SceneRef(_APP_NAMESPACE, SceneKind.CHANNEL_TEXT, "oc_chat_1"),
     ],
 )
 def test_invalid_feishu_target_is_rejected(ref: UserRef | SceneRef) -> None:

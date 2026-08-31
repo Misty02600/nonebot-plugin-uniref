@@ -13,12 +13,13 @@ from nonebot_plugin_uninfo import (
 
 from nonebot_plugin_uniref import (
     RefUnavailableError,
+    SceneKind,
     SceneRef,
     UserRef,
     get_scene_ref,
     get_user_ref,
 )
-from nonebot_plugin_uniref._ref_context import _get_ref_context
+from nonebot_plugin_uniref._platforms.context import _get_ref_context
 
 
 def _bot(app_id: str) -> Any:
@@ -68,7 +69,7 @@ def test_qqapi_c2c_context_uses_app_local_user_openid() -> None:
     assert get_user_ref(bot, session) == UserRef(user_namespace, "user-openid")
     assert get_scene_ref(bot, session) == SceneRef(
         scene_namespace,
-        "private",
+        SceneKind.PRIVATE,
         "user-openid",
     )
 
@@ -76,7 +77,7 @@ def test_qqapi_c2c_context_uses_app_local_user_openid() -> None:
     assert refs.user("other-user") == UserRef(user_namespace, "other-user")
     assert refs.scene("other-user") == SceneRef(
         scene_namespace,
-        "private",
+        SceneKind.PRIVATE,
         "other-user",
     )
 
@@ -98,7 +99,7 @@ def test_qqapi_group_context_separates_member_and_scene_families() -> None:
     assert user_ref != UserRef("QQAPI:c2c:app:1", "member-openid")
     assert get_scene_ref(bot, session) == SceneRef(
         scene_namespace,
-        "group",
+        SceneKind.GROUP,
         "group-openid",
     )
 
@@ -106,7 +107,7 @@ def test_qqapi_group_context_separates_member_and_scene_families() -> None:
     assert refs.user("other-member") == UserRef(user_namespace, "other-member")
     assert refs.scene("other-group") == SceneRef(
         scene_namespace,
-        "group",
+        SceneKind.GROUP,
         "other-group",
     )
 
@@ -192,7 +193,7 @@ def test_qqapi_group_member_rejects_ambiguous_group_authority() -> None:
 
     assert get_scene_ref(bot, session) == SceneRef(
         "QQAPI:app-1",
-        "group",
+        SceneKind.GROUP,
         "group:openid",
     )
     with pytest.raises(RefUnavailableError, match="group_openid must not contain"):

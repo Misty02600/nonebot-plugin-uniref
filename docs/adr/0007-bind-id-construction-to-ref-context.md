@@ -46,7 +46,7 @@ Session、Event 和 SceneType 又会暴露 UniRef 的内部验证参数。
 
 ## 落实与确认
 
-- 实现位置：`src/nonebot_plugin_uniref/_ref_context.py`、`params.py` 与包顶层导出。
+- 实现位置：`src/nonebot_plugin_uniref/_platforms/context.py`、`params.py` 与包顶层导出。
 - 自动化验证：当前实体注入、已知 ID 构造、QQAPI family 约束和公开导出。
 
 ## 相关决定

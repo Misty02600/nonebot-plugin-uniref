@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Final
 
 from nonebot_plugin_alconna import (
-    SerializeFailed,
     SupportAdapter,
     SupportScope,
     Target,
@@ -11,7 +10,8 @@ from nonebot_plugin_alconna import (
 
 from ._platforms.feishu import _resolve_feishu_target_route
 from ._platforms.qqapi import _resolve_qqapi_target_route
-from .refs import SceneRef, UserRef
+from .exceptions import TargetUnavailableError
+from .refs import SceneKind, SceneRef, UserRef
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -19,22 +19,27 @@ if TYPE_CHECKING:
     from nonebot.adapters import Bot
 
 
-class TargetUnavailableError(SerializeFailed):
-    """引用无法转换为当前支持的 Alconna 发送目标。"""
+_PLATFORM_ROUTE_RESOLVERS: Final = (
+    _resolve_qqapi_target_route,
+    _resolve_feishu_target_route,
+)
 
-
+# 简单平台用静态表即可；需要解析 authority 的平台由上面的 resolver 拥有规则。
 _ROUTE_RULES: Final = {
     "QQClient": (
         frozenset({"OneBot V11", "Milky"}),
-        {"private": (False, True), "group": (False, False)},
+        {SceneKind.PRIVATE: (False, True), SceneKind.GROUP: (False, False)},
     ),
     "Telegram": (
         frozenset({"Telegram"}),
-        {"private": (False, True), "group": (False, False)},
+        {SceneKind.PRIVATE: (False, True), SceneKind.GROUP: (False, False)},
     ),
     "Discord": (
         frozenset({"Discord"}),
-        {"private": (False, True), "channel_text": (True, False)},
+        {
+            SceneKind.PRIVATE: (False, True),
+            SceneKind.CHANNEL_TEXT: (True, False),
+        },
     ),
 }
 
@@ -111,10 +116,11 @@ def ref_to_target(
     if not isinstance(ref, (UserRef, SceneRef)):
         raise TypeError(f"unsupported ref: {ref!r}")
 
+    platform_route = None
     try:
-        platform_route = _resolve_qqapi_target_route(ref, bot)
-        if platform_route is None:
-            platform_route = _resolve_feishu_target_route(ref, bot)
+        for resolver in _PLATFORM_ROUTE_RESOLVERS:
+            if (platform_route := resolver(ref, bot)) is not None:
+                break
     except (TypeError, ValueError) as error:
         raise TargetUnavailableError(str(error)) from error
 
@@ -123,7 +129,6 @@ def ref_to_target(
         channel = platform_route.channel
         private = platform_route.private
         parent_id = platform_route.parent_id
-        self_id = None
         target_adapter = platform_route.adapter_name
         target_scope = platform_route.target_scope
         target_options["selector"] = platform_route.selector
@@ -138,7 +143,6 @@ def ref_to_target(
         _validate_bot(bot, adapter_names)
         target_scope = ref.namespace
         target_adapter = next(iter(adapter_names)) if len(adapter_names) == 1 else None
-        self_id = None
         if bot is not None:
             target_options["selector"] = _exact_bot_selector(
                 bot.adapter.get_name(),
@@ -163,9 +167,9 @@ def ref_to_target(
         parent_id,
         channel=channel,
         private=private,
-        self_id=self_id,
+        self_id=None,
         scope=SupportScope(target_scope),
         adapter=SupportAdapter(target_adapter) if target_adapter is not None else None,
-        platform=getattr(bot, "platform", None) if bot is not None else None,
+        platform=getattr(bot, "platform", None),
         **target_options,
     )

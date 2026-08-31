@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from nonebot_plugin_uniref import (
+    SceneKind,
     SceneRef,
     TargetUnavailableError,
     UserRef,
@@ -30,10 +31,20 @@ def _bot(self_id: str, adapter_name: str, *, platform: str | None = None) -> Any
     [
         (UserRef(_C2C_USER_NAMESPACE, "user-1"), False, True, ""),
         (UserRef(_GUILD_USER_NAMESPACE, "user-1"), True, True, "guild-1"),
-        (SceneRef(_SCENE_NAMESPACE, "private", "user-1"), False, True, ""),
-        (SceneRef(_SCENE_NAMESPACE, "group", "group-1"), False, False, ""),
         (
-            SceneRef(_SCENE_NAMESPACE, "channel_text", "channel-1"),
+            SceneRef(_SCENE_NAMESPACE, SceneKind.PRIVATE, "user-1"),
+            False,
+            True,
+            "",
+        ),
+        (
+            SceneRef(_SCENE_NAMESPACE, SceneKind.GROUP, "group-1"),
+            False,
+            False,
+            "",
+        ),
+        (
+            SceneRef(_SCENE_NAMESPACE, SceneKind.CHANNEL_TEXT, "channel-1"),
             True,
             False,
             "",
@@ -115,9 +126,9 @@ def test_qqapi_target_selector_requires_qq_adapter_and_app(
         UserRef("QQAPI:group:app-1", "user-1"),
         UserRef("QQAPI:guild:app-1", "user-1"),
         UserRef("QQAPI:guild:app-1:", "user-1"),
-        SceneRef("QQAPI", "private", "user-1"),
-        SceneRef("QQAPI:", "group", "group-1"),
-        SceneRef(_SCENE_NAMESPACE, "channel_voice", "channel-1"),
+        SceneRef("QQAPI", SceneKind.PRIVATE, "user-1"),
+        SceneRef("QQAPI:", SceneKind.GROUP, "group-1"),
+        SceneRef(_SCENE_NAMESPACE, SceneKind.CHANNEL_VOICE, "channel-1"),
     ],
 )
 def test_invalid_qqapi_target_is_rejected(ref: UserRef | SceneRef) -> None:

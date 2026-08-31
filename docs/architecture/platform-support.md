@@ -30,9 +30,9 @@ family/type 中替换 ID。Telegram topic 等平台特有拒绝规则仍然生�
 产生相同 Session cache key 时不做恢复；Bot 与 Session 的 `self_id` 不一致会统一拒绝。这个运行时边界不
 影响持久化相等域，App-local ID 仍需用 AppID 隔离。
 
-UniRef 的 wheel 元数据不直接声明 QQ、Milky 或飞书 Adapter；平台事件类只在对应提取路径按需导入。已验证的
-`nonebot-adapter-qq 1.7.x`、`nonebot-adapter-milky 1.2.x` 与 `nonebot-adapter-feishu 2.7.x` 约束放在测试
-依赖中；实际 Bot 项目应按所用 Adapter 自行安装。
+UniRef 的 wheel 元数据不直接声明具体 Adapter；平台事件类只在对应提取路径按需导入。六个已支持 Adapter
+均以审计版本线加入测试依赖，并使用真实 Event → Uninfo Session fixture；实际 Bot 项目仍按所用 Adapter
+自行安装。
 
 ## 当前支持
 
@@ -41,10 +41,10 @@ UniRef 的 wheel 元数据不直接声明 QQ、Milky 或飞书 Adapter；平台�
 | `OneBot V11` / `Milky` × `QQClient` | QQ 号 | 私聊使用对方 QQ 号；群聊使用群号 | `QQClient` | 两种来源生成相同 Ref；Adapter 与 Bot 不加入身份 |
 | `Telegram` × `Telegram` | Telegram User ID | 私聊、群聊使用 User/Chat ID | `Telegram` | topic 的 thread ID 只在 chat 内唯一，当前拒绝 |
 | `Discord` × `Discord` | Discord User Snowflake | Guild、Channel 使用各自 Snowflake；Uninfo 私聊使用 User ID | `Discord` | Snowflake 可直接使用；parent 只作为拓扑 |
-| `QQ` × `QQAPI` C2C | `user_openid` | private Scene 使用同一个 `user_openid` | User 使用 `QQAPI:c2c:<AppID>`；Scene 使用 `QQAPI:<AppID>` | 要求无 parent 且 `scene.id == user.id`；AppID 参与相等性 |
-| `QQ` × `QQAPI` 群聊 | `member_openid` | group Scene 使用 `group_openid` | User 使用 `QQAPI:group:<AppID>:<group_openid>`；Scene 使用 `QQAPI:<AppID>` | User 按 App 与群隔离且不可转为 Target；Scene 按 App 隔离 |
-| `QQ` × `QQAPI` 公开文字子频道 | `author.id` / `resolved.user_id` | channel_text Scene 使用 `channel_id` | User 使用 `QQAPI:guild:<AppID>:<guild_id>`；Scene 使用 `QQAPI:<AppID>` | 只接受普通/At 消息与 `chat_type=0, scene=guild` 按钮；Guild 限定 User，相同 Guild 的不同子频道共享 UserRef |
-| `Feishu` × `Feishu` 国内版消息 | `sender_id.open_id` | 私聊使用同一个 `open_id`；群聊使用 `chat_id` | User/private Scene 使用 `Feishu:<AppID>`；group Scene 使用 `Feishu` | 只接受 `is_lark=False` 的普通私聊/群聊消息；Lark 明确拒绝 |
+| `QQ` × `QQAPI` C2C | `user_openid` | private Scene 使用同一个 `user_openid` | User 使用 `QQAPI:c2c:<QQ AppID>`；Scene 使用 `QQAPI:<QQ AppID>` | 要求无 parent 且 `scene.id == user.id`；AppID 参与相等性 |
+| `QQ` × `QQAPI` 群聊 | `member_openid` | group Scene 使用 `group_openid` | User 使用 `QQAPI:group:<QQ AppID>:<group_openid>`；Scene 使用 `QQAPI:<QQ AppID>` | User 按 App 与群隔离且不可转为 Target；Scene 按 App 隔离 |
+| `QQ` × `QQAPI` 公开文字子频道 | `author.id` / `resolved.user_id` | channel_text Scene 使用 `channel_id` | User 使用 `QQAPI:guild:<QQ AppID>:<guild_id>`；Scene 使用 `QQAPI:<QQ AppID>` | 只接受普通/At 消息与 `chat_type=0, scene=guild` 按钮；Guild 限定 User，相同 Guild 的不同子频道共享 UserRef |
+| `Feishu` × `Feishu` 国内版消息 | `sender_id.open_id` | 私聊使用同一个 `open_id`；群聊使用 `chat_id` | User/private Scene 使用 `Feishu:<Feishu AppID>`；group Scene 使用 `Feishu` | 只接受 `is_lark=False` 的普通私聊/群聊消息；Lark 明确拒绝 |
 
 ### QQ 官方身份与持久化边界
 
@@ -63,7 +63,7 @@ Bot 在不同群里看到同一用户的 `member_openid` 也不同。因此 QQ �
 
 QQAPI namespace 不携带数字版本，也不在内部百分号编码 authority。namespace 只保留当前相等性无法从 Ref
 其他字段推导出的维度：Scene 的场景种类已经在 `SceneRef.type` 中，所以三个已支持 Scene 共用
-`QQAPI:<AppID>`；UserRef 没有对应类型字段，C2C、群成员与频道用户又是三套不可比较的 ID，因此其
+`QQAPI:<QQ AppID>`；UserRef 没有对应类型字段，C2C、群成员与频道用户又是三套不可比较的 ID，因此其
 namespace 仍保留 `c2c` / `group` / `guild`。群成员与频道用户分别以 `group_openid` 和 `guild_id` 作为
 最后一层 authority；为避免分隔歧义，该层包含冒号时明确失败。调用
 `encode_ref()` 时，完整 namespace 才作为一个组件被规范编码一次。namespace 的语义与 pattern 是公开契约，
@@ -91,13 +91,13 @@ namespace 内得到一层 `%253A`。
 | `Telegram` | group Scene | Telegram 群组 Chat | topic 尚未支持 |
 | `Discord` | User、private Scene | Discord 私聊用户 | 真正发送时由 Alconna/Adapter 创建 DM channel；建议显式传 Bot |
 | `Discord` | channel_text Scene | Discord 文字频道 | Channel Snowflake 全局唯一，不需要 parent 即可发送 |
-| `QQAPI:c2c:<AppID>` | User | QQ C2C 私聊 | Target selector 固定约束该 AppID；错误 AppID 的 Bot 会被拒绝 |
-| `QQAPI:group:<AppID>:<group_openid>` | User | 不支持 | 群内成员身份不包含可恢复的 C2C 收件人 ID，`ref_to_target()` 明确失败 |
-| `QQAPI:guild:<AppID>:<guild_id>` | User | QQ 频道私信 | ID 作为接收用户，Guild 作为 `parent_id`；Target 使用 `channel=True, private=True` |
-| `QQAPI:<AppID>` | private Scene | QQ C2C 私聊 | ID 作为 `user_openid`，Target selector 固定约束该 AppID |
-| `QQAPI:<AppID>` | group Scene | QQ 群聊 | ID 作为 `group_openid`，Target selector 固定约束该 AppID |
-| `QQAPI:<AppID>` | channel_text Scene | QQ 公开文字子频道 | ID 作为 `channel_id`；Guild parent 不参与发送，Target selector 固定约束该 AppID |
-| `Feishu:<AppID>` | User、private Scene | 飞书私聊 | ID 作为 `open_id`；selector 约束国内飞书与该 AppID |
+| `QQAPI:c2c:<QQ AppID>` | User | QQ C2C 私聊 | Target selector 固定约束该 AppID；错误 AppID 的 Bot 会被拒绝 |
+| `QQAPI:group:<QQ AppID>:<group_openid>` | User | 不支持 | 群内成员身份不包含可恢复的 C2C 收件人 ID，`ref_to_target()` 明确失败 |
+| `QQAPI:guild:<QQ AppID>:<guild_id>` | User | QQ 频道私信 | ID 作为接收用户，Guild 作为 `parent_id`；Target 使用 `channel=True, private=True` |
+| `QQAPI:<QQ AppID>` | private Scene | QQ C2C 私聊 | ID 作为 `user_openid`，Target selector 固定约束该 AppID |
+| `QQAPI:<QQ AppID>` | group Scene | QQ 群聊 | ID 作为 `group_openid`，Target selector 固定约束该 AppID |
+| `QQAPI:<QQ AppID>` | channel_text Scene | QQ 公开文字子频道 | ID 作为 `channel_id`；Guild parent 不参与发送，Target selector 固定约束该 AppID |
+| `Feishu:<Feishu AppID>` | User、private Scene | 飞书私聊 | ID 作为 `open_id`；selector 约束国内飞书与该 AppID |
 | `Feishu` | group Scene | 飞书群聊 | ID 作为 `chat_id`；selector 只约束国内飞书，不把 AppID 加入群身份 |
 
 `QQClient` Ref 不记录产生它的 Adapter，因此 Target 不添加单一 `adapter`，而是组合 Alconna 0.62.1 的
@@ -166,13 +166,13 @@ namespace；同一 Bot 在不同群中得到的同一用户 `member_openid` 也�
 `member_openid` 可互换，而 Uninfo 提取出来的 `User.id` 也没有保留事件里可能出现的 `union_openid`。
 因此当前实现只接受以下能闭合的规则：
 
-- C2C User 与 private Scene 都来自 `user_openid`；User 使用 `QQAPI:c2c:<AppID>`，Scene 使用
-  `QQAPI:<AppID>`；
-- 群 User 来自 `member_openid`，使用 `QQAPI:group:<AppID>:<group_openid>` namespace；
+- C2C User 与 private Scene 都来自 `user_openid`；User 使用 `QQAPI:c2c:<QQ AppID>`，Scene 使用
+  `QQAPI:<QQ AppID>`；
+- 群 User 来自 `member_openid`，使用 `QQAPI:group:<QQ AppID>:<group_openid>` namespace；
   它只与同 App、同群的成员 ID 比较，不与 C2C 或其他群的 UserRef 比较，也不能转换为私聊 Target；
-- 群 Scene 来自 `group_openid`，使用 `QQAPI:<AppID>` namespace；
+- 群 Scene 来自 `group_openid`，使用 `QQAPI:<QQ AppID>` namespace；
 - 公开文字子频道 User 来自 `author.id` / `resolved.user_id`，使用
-  `QQAPI:guild:<AppID>:<guild_id>`；Scene 来自 `channel_id`，使用 `QQAPI:<AppID>`。只接受
+  `QQAPI:guild:<QQ AppID>:<guild_id>`；Scene 来自 `channel_id`，使用 `QQAPI:<QQ AppID>`。只接受
   `MessageCreateEvent`、`AtMessageCreateEvent` 和 `chat_type=0, scene="guild"` 的按钮事件。`guild_id` 必须
   与 Session parent 一致；它限定 UserRef，但不进入 SceneRef。
 
@@ -214,7 +214,7 @@ SceneRef 继续拒绝。
 ### Feishu 的已实现边界
 
 Uninfo 0.11.1 对飞书用户统一取 `sender_id.open_id`，群场景取 `chat_id`，私聊场景取用户 `open_id`。
-`open_id` 是应用内用户标识，因此 User 与 private Scene 使用 `Feishu:<AppID>`。`chat_id` 是群聊本身
+`open_id` 是应用内用户标识，因此 User 与 private Scene 使用 `Feishu:<Feishu AppID>`。`chat_id` 是群聊本身
 的唯一标识，既有群可以添加应用机器人，所以 group Scene 使用不含 AppID 的 `Feishu`。当前只接入一种
 飞书 User ID，`open-id` 不提供额外相等信息；group Scene 已由 `SceneRef.type` 表明是群，`chat-id` 同样
 没有必要。机器人必须
@@ -234,8 +234,9 @@ Satori 则直接把 `login.platform` 定义为 ID namespace，说明 platform �
 Satori platform 是否与同名原生 Adapter 保留相同 ID 语义仍需逐项验证；提取时也应读取精确平台值，而不是
 只依赖可能更粗的 Uninfo Session scope。
 
-这些案例共同说明不需要新增公开 Ref 类。当前实现使用共享的来源一致性校验与两条私有实体解析路径；只有
-未来大量第三方来源需要动态注册时，才有理由再评估 Registry 或策略对象。
+这些案例共同说明不需要新增公开 Ref 类。当前实现先验证 Adapter/scope 与 Event 来源，再只构造匹配平台的
+一份私有 identity policy；Target 平台 resolver 也只通过静态列表编排。只有未来存在真实第三方注册需求时，
+才有理由评估公开 Registry。
 
 ## 依据
 

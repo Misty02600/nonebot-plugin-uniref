@@ -10,12 +10,13 @@ from nonebot_plugin_uninfo.adapters.feishu.main import fetcher
 
 from nonebot_plugin_uniref import (
     RefUnavailableError,
+    SceneKind,
     SceneRef,
     UserRef,
     get_scene_ref,
     get_user_ref,
 )
-from nonebot_plugin_uniref._ref_context import _get_ref_context
+from nonebot_plugin_uniref._platforms.context import _get_ref_context
 
 
 def _event(
@@ -97,7 +98,7 @@ def test_feishu_group_event_uses_app_local_open_id_and_app_independent_chat_id()
     )
     assert scene_ref == SceneRef(
         namespace="Feishu",
-        type="group",
+        type=SceneKind.GROUP,
         id="oc_chat_1",
     )
     assert get_user_ref(bot, session) == user_ref
@@ -110,7 +111,7 @@ def test_feishu_group_event_uses_app_local_open_id_and_app_independent_chat_id()
     )
     assert context.scene("oc_other") == SceneRef(
         namespace="Feishu",
-        type="group",
+        type=SceneKind.GROUP,
         id="oc_other",
     )
 
@@ -129,7 +130,7 @@ def test_feishu_private_event_uses_open_id_for_user_and_scene() -> None:
     )
     assert get_scene_ref(bot, session, event) == SceneRef(
         namespace="Feishu:cli:app_1",
-        type="private",
+        type=SceneKind.PRIVATE,
         id="ou_user_1",
     )
 

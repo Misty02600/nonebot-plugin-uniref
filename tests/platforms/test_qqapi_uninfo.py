@@ -19,12 +19,13 @@ from nonebot_plugin_uninfo.adapters.qq.main import fetcher
 
 from nonebot_plugin_uniref import (
     RefUnavailableError,
+    SceneKind,
     SceneRef,
     UserRef,
     get_scene_ref,
     get_user_ref,
 )
-from nonebot_plugin_uniref._ref_context import _get_ref_context
+from nonebot_plugin_uniref._platforms.context import _get_ref_context
 
 
 def _bot(
@@ -161,7 +162,7 @@ def test_qq_c2c_real_event_produces_app_qualified_refs() -> None:
     )
     expected_scene = SceneRef(
         namespace="QQAPI:app-1",
-        type="private",
+        type=SceneKind.PRIVATE,
         id="user-openid",
     )
     for event_arg in (None, event):
@@ -187,7 +188,7 @@ def test_qq_group_real_event_produces_group_local_member_and_scene_refs(
     )
     expected_scene = SceneRef(
         namespace="QQAPI:app-1",
-        type="group",
+        type=SceneKind.GROUP,
         id="group-openid",
     )
     for event_arg in (None, event):
@@ -217,7 +218,7 @@ def test_qq_channel_message_produces_guild_user_and_app_scene_refs(
     scene_ref = get_scene_ref(bot, session, event)
     assert scene_ref == SceneRef(
         namespace="QQAPI:app-1",
-        type="channel_text",
+        type=SceneKind.CHANNEL_TEXT,
         id="channel-1",
     )
     with pytest.raises(RefUnavailableError, match="unsupported QQAPI scene shape"):
@@ -277,7 +278,7 @@ def test_qq_channel_message_uses_event_type_when_uninfo_falls_back(
     assert session.scene.type == SceneType.CHANNEL_TEXT
     assert get_scene_ref(bot, session, event) == SceneRef(
         namespace="QQAPI:app-1",
-        type="channel_text",
+        type=SceneKind.CHANNEL_TEXT,
         id="channel-1",
     )
 
@@ -345,7 +346,7 @@ def test_qq_channel_lifecycle_event_remains_rejected() -> None:
             "user-openid",
             SceneRef(
                 namespace="QQAPI:app-1",
-                type="private",
+                type=SceneKind.PRIVATE,
                 id="user-openid",
             ),
         ),
@@ -358,7 +359,7 @@ def test_qq_channel_lifecycle_event_remains_rejected() -> None:
             "member-openid",
             SceneRef(
                 namespace="QQAPI:app-1",
-                type="group",
+                type=SceneKind.GROUP,
                 id="group-openid",
             ),
         ),
@@ -373,7 +374,7 @@ def test_qq_channel_lifecycle_event_remains_rejected() -> None:
             "guild-user-1",
             SceneRef(
                 namespace="QQAPI:app-1",
-                type="channel_text",
+                type=SceneKind.CHANNEL_TEXT,
                 id="channel-1",
             ),
         ),
