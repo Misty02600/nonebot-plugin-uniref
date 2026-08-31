@@ -98,7 +98,7 @@ def test_telegram_group_or_general_message_produces_chat_and_user_refs() -> None
     "event_type",
     [ForumTopicMessageEvent, ForumTopicEditedMessageEvent],
 )
-def test_telegram_forum_topic_combines_session_parent_and_thread(
+def test_telegram_forum_topic_uses_a_complete_topic_id(
     event_type: type[Any],
 ) -> None:
     bot = _bot()
@@ -133,6 +133,7 @@ def test_telegram_topic_identity_includes_its_chat() -> None:
     first = get_scene_ref(bot, _fetch_session(bot, first_event), first_event)
     second = get_scene_ref(bot, _fetch_session(bot, second_event), second_event)
 
+    assert first.namespace == second.namespace == "Telegram"
     assert first.id == f"{_SUPERGROUP_ID}:7"
     assert second.id == f"{_SUPERGROUP_ID - 1}:7"
     assert first != second

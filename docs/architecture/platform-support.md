@@ -16,7 +16,8 @@ NoneBot 插件元信息中的 `supported_adapters` 当前填写 `~onebot.v11`、
 另一种失败。
 
 `RefContext` 不扩大这张表的已验证来源。内部 `bot + session + event` 只证明调用方 ID 应使用哪个
-namespace/family；调用方仍负责保证传入的是该 family 的完整 canonical ID。`get_user_ref()` 固定使用
+namespace/family；库会校验已知 family 的本地 ID grammar，调用方仍负责保证 ID 确实来自该 family。
+`get_user_ref()` 固定使用
 `session.user.id`，不表示 operator 或任意事件角色；`get_scene_ref()` 固定使用当前 Scene。平台 resolver
 可以组合 Session 已提供的 parent-local 字段形成完整 locator，但不从 raw Event 修正 Session 的实体事实。
 
@@ -41,7 +42,7 @@ UniRef 的 wheel 元数据不直接声明具体 Adapter；平台事件类只在�
 | Uninfo 来源与事件形状 | UserRef | SceneRef | 持久化 namespace | 当前边界 |
 |---|---|---|---|---|
 | `OneBot V11` / `Milky` × `QQClient` | QQ 号 | 私聊使用对方 QQ 号；群聊使用群号 | `QQClient` | 两种来源生成相同 Ref；Adapter 与 Bot 不加入身份 |
-| `Telegram` × `Telegram` | Telegram User ID | 私聊、群聊使用 User/Chat ID；channel_text Scene 使用 `<chat_id>:<message_thread_id>` | `Telegram` | Uninfo 0.11.1 的 Forum Topic 消息与编辑事件提供完整 parent + thread；UniRef 不从 raw Event 修正其他 Session 形状 |
+| `Telegram` × `Telegram` | Telegram User ID | 私聊、群聊使用 User/Chat ID；channel_text 使用 `<chat_id>:<message_thread_id>` | `Telegram` | Uninfo 0.11.1 的 Forum Topic 消息与编辑事件提供完整 parent + thread；UniRef 不从 raw Event 修正其他 Session 形状 |
 | `Discord` × `Discord` | Discord User Snowflake | Guild、Channel 使用各自 Snowflake；Uninfo 私聊使用 User ID | `Discord` | Snowflake 可直接使用；parent 只作为拓扑 |
 | `QQ` × `QQAPI` C2C | `user_openid` | private Scene 使用同一个 `user_openid` | User 使用 `QQAPI:c2c:<QQ AppID>`；Scene 使用 `QQAPI:<QQ AppID>` | 要求无 parent 且 `scene.id == user.id`；AppID 参与相等性 |
 | `QQ` × `QQAPI` 群聊 | `member_openid` | group Scene 使用 `group_openid` | User 使用 `QQAPI:group:<QQ AppID>:<group_openid>`；Scene 使用 `QQAPI:<QQ AppID>` | User 按 App 与群隔离且不可转为 Target；Scene 按 App 隔离 |
@@ -85,13 +86,18 @@ namespace 内得到一层 `%253A`。
 
 `ref_to_target()` 只为当前已验证来源生成 Target，并在传入 Bot 时要求 Adapter 与下表一致：
 
+Ref 本身和 codec 只保证通用字符串结构；`RefContext`、`get_*_ref()` 与 `ref_to_target()` 对 `QQClient`、
+`Telegram`、`Discord` 的规范数字格式使用同一套私有校验。QQAPI 与飞书 ID 是 opaque value，只检查通用
+非空约束。上下文构造的格式错误抛出 `ValueError`；`ref_to_target()` 中的格式错误和不可发送形状统一抛出
+`TargetUnavailableError`（`SerializeFailed` 子类）。
+
 | Ref namespace | Ref 类型或 Scene type | Target 语义 | 当前边界 |
 |---|---|---|---|
 | `QQClient` | User、private Scene | QQClient 私聊 | ID 直接作为 user_id；已验证 OneBot V11 与 Milky |
 | `QQClient` | group Scene | QQClient 群聊 | ID 直接作为 group_id；已验证 OneBot V11 与 Milky |
 | `Telegram` | User、private Scene | Telegram 私聊 Chat | ID 直接作为 chat_id |
 | `Telegram` | group Scene | Telegram 群组 Chat | ID 直接作为 chat_id |
-| `Telegram` | channel_text Scene | Telegram 群聊或私聊 Topic | Ref ID 解析为 chat_id 与整数 `extra.message_thread_id`；正数 chat ID 标记私聊，不使用 parent_id |
+| `Telegram` | channel_text Scene | Telegram 群聊或私聊 Topic | 从 `<chat_id>:<thread_id>` ID 恢复发送参数；正数 chat ID 标记私聊，不使用 parent_id |
 | `Discord` | User、private Scene | Discord 私聊用户 | 真正发送时由 Alconna/Adapter 创建 DM channel；建议显式传 Bot |
 | `Discord` | channel_text Scene | Discord 文字频道 | Channel Snowflake 全局唯一，不需要 parent 即可发送 |
 | `QQAPI:c2c:<QQ AppID>` | User | QQ C2C 私聊 | Target selector 固定约束该 AppID；错误 AppID 的 Bot 会被拒绝 |
@@ -120,10 +126,10 @@ authority 验证。强制走组合 selector 后，候选必须同时满足 QQ Ad
 dump/load、equality 与 hash 不保存或比较 selector，因此 App-local
 地址仍应持久化和比较 Ref，不能用派生 Target 代替。
 
-Telegram Topic Target 把复合 Scene ID 拆成 `Target.id=chat_id` 与
-`Target.extra["message_thread_id"]=thread_id`。显式 Bot 继续以 Telegram Adapter 与 `self_id` selector 严格
-绑定；省略 Bot 时可以选择任意兼容 Telegram Bot。正数 chat ID 生成私聊 Topic Target，负数生成群 Topic
-Target。Topic 是否存在、是否关闭以及发送权限仍由平台在运行时判断。
+Telegram Topic Target 从完整 Ref ID 恢复 `Target.id=chat_id` 与
+`Target.extra["message_thread_id"]=thread_id`。显式 Bot 继续以 Telegram Adapter 与 `self_id` selector
+严格绑定；省略 Bot 时可以选择任意兼容 Telegram Bot。正数 chat ID 生成私聊 Topic Target，负数生成群
+Topic Target。Topic 是否存在、是否关闭以及发送权限仍由平台在运行时判断。
 
 以下形状明确拒绝：Discord Guild、Category、Voice，QQClient 的 channel Scene、QQ 群成员 User、
 QQ Guild 根场景、QQ 频道私信 Scene、QQAPI 的其他 Scene type、裸 `QQAPI` namespace、未知 QQAPI User

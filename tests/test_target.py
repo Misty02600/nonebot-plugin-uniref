@@ -103,6 +103,25 @@ def test_mismatched_bot_is_rejected() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    "ref",
+    [
+        UserRef("QQClient", "123:456"),
+        SceneRef("QQClient", SceneKind.GROUP, "group"),
+        UserRef("Telegram", "0"),
+        SceneRef("Telegram", SceneKind.GROUP, "123"),
+        SceneRef("Telegram", SceneKind.GROUP, "+123"),
+        UserRef("Discord", "00123"),
+        SceneRef("Discord", SceneKind.CHANNEL_TEXT, "-1"),
+    ],
+)
+def test_ref_to_target_rejects_invalid_known_platform_ids(
+    ref: UserRef | SceneRef,
+) -> None:
+    with pytest.raises(TargetUnavailableError, match="canonical decimal integer"):
+        ref_to_target(ref)
+
+
 @pytest.mark.parametrize("adapter_name", ["OneBot V11", "Milky"])
 def test_qqclient_target_accepts_verified_runtime_adapters(
     adapter_name: str,

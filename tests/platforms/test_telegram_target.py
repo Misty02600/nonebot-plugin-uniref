@@ -16,6 +16,7 @@ from nonebot_plugin_uniref import (
     SceneKind,
     SceneRef,
     TargetUnavailableError,
+    UserRef,
     ref_to_target,
 )
 
@@ -31,7 +32,11 @@ def _bot(self_id: str, adapter_name: str = "Telegram") -> Any:
 
 def test_telegram_topic_ref_builds_thread_target() -> None:
     target = ref_to_target(
-        SceneRef("Telegram", SceneKind.CHANNEL_TEXT, _SUPERGROUP_TOPIC_ID)
+        SceneRef(
+            "Telegram",
+            SceneKind.CHANNEL_TEXT,
+            _SUPERGROUP_TOPIC_ID,
+        )
     )
 
     assert target.id == "-1001234567890"
@@ -57,7 +62,11 @@ def test_telegram_private_topic_ref_builds_private_thread_target() -> None:
 
 def test_telegram_topic_target_respects_explicit_bot() -> None:
     target = ref_to_target(
-        SceneRef("Telegram", SceneKind.CHANNEL_TEXT, _SUPERGROUP_TOPIC_ID),
+        SceneRef(
+            "Telegram",
+            SceneKind.CHANNEL_TEXT,
+            _SUPERGROUP_TOPIC_ID,
+        ),
         bot=_bot("bot-1"),
     )
 
@@ -68,33 +77,60 @@ def test_telegram_topic_target_respects_explicit_bot() -> None:
 
     with pytest.raises(TargetUnavailableError, match="cannot route"):
         ref_to_target(
-            SceneRef("Telegram", SceneKind.CHANNEL_TEXT, _SUPERGROUP_TOPIC_ID),
+            SceneRef(
+                "Telegram",
+                SceneKind.CHANNEL_TEXT,
+                _SUPERGROUP_TOPIC_ID,
+            ),
             bot=_bot("bot-1", "Discord"),
         )
 
 
 @pytest.mark.parametrize(
-    "topic_id",
+    ("namespace", "topic_id"),
     [
-        "7",
-        "0:7",
-        "-1001234567890:0",
-        "-01001234567890:7",
-        "-1001234567890:+7",
-        "-1001234567890:07",
-        "-1001234567890:7:8",
+        ("Telegram:-1001234567890", "7"),
+        ("Telegram", "7"),
+        ("Telegram", "0:7"),
+        ("Telegram", "-01001234567890:7"),
+        ("Telegram", "+123:7"),
+        ("Telegram", "-1001234567890:0"),
+        ("Telegram", "-1001234567890:+7"),
+        ("Telegram", "-1001234567890:07"),
+        ("Telegram", "-1001234567890:7:8"),
     ],
 )
-def test_telegram_topic_target_rejects_noncanonical_ids(topic_id: str) -> None:
+def test_telegram_topic_target_rejects_noncanonical_identity(
+    namespace: str,
+    topic_id: str,
+) -> None:
     with pytest.raises(TargetUnavailableError, match="Telegram"):
-        ref_to_target(SceneRef("Telegram", SceneKind.CHANNEL_TEXT, topic_id))
+        ref_to_target(SceneRef(namespace, SceneKind.CHANNEL_TEXT, topic_id))
+
+
+@pytest.mark.parametrize(
+    "ref",
+    [
+        UserRef("Telegram", "123:7"),
+        SceneRef("Telegram", SceneKind.GROUP, "123:7"),
+    ],
+)
+def test_telegram_topic_compound_id_only_applies_to_topic_scenes(
+    ref: UserRef | SceneRef,
+) -> None:
+    with pytest.raises(TargetUnavailableError, match="canonical decimal integer"):
+        ref_to_target(ref)
 
 
 def test_telegram_exporter_receives_message_thread_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     target = ref_to_target(
-        SceneRef("Telegram", SceneKind.CHANNEL_TEXT, _SUPERGROUP_TOPIC_ID)
+        SceneRef(
+            "Telegram",
+            SceneKind.CHANNEL_TEXT,
+            _SUPERGROUP_TOPIC_ID,
+        )
     )
     bot = TelegramBot(
         TelegramAdapter(nonebot.get_driver()),

@@ -10,7 +10,7 @@
 | 能力或公开入口 | 对外含义 | 关键边界 | 主要实现位置 |
 |---|---|---|---|
 | `UserRef(namespace, id)` | 引用身份命名空间中的用户 | 不绑定运行时 Bot；同一真人在不同 namespace 中可以拥有不同 Ref | `src/nonebot_plugin_uniref/refs.py` |
-| `SceneRef(namespace, type, id)` | 引用该命名空间中的一种场景 | `type` 使用 UniRef 自有的 `SceneKind`；`id` 是完整规范标识；parent、guild 和 path 不单独参与相等性 | `src/nonebot_plugin_uniref/refs.py` |
+| `SceneRef(namespace, type, id)` | 引用该命名空间中的一种场景 | `type` 使用 UniRef 自有的 `SceneKind`；`id` 是该命名空间内的规范 ID；parent、guild 和 path 不默认参与相等性 | `src/nonebot_plugin_uniref/refs.py` |
 | `RefContext` | 把调用方提供的规范 ID 放入当前已验证的 User 或 Scene identity family | 只公开 `user(id)` / `scene(id)`；注入后显式调用它们产生的失败不会再转成 Handler skip | `src/nonebot_plugin_uniref/params.py`、`_platforms/context.py` |
 | `get_user_ref(bot, session, event=None)` | 提取当前 `session.user` 的 UserRef | 不是 operator/任意角色入口；无法证明稳定身份时抛出 `RefUnavailableError` | `src/nonebot_plugin_uniref/params.py` |
 | `get_scene_ref(bot, session, event=None)` | 提取当前 `session.scene` 的 SceneRef | 无法证明稳定身份时抛出 `RefUnavailableError` | `src/nonebot_plugin_uniref/params.py` |
@@ -50,10 +50,11 @@
 - 两个 Ref 只有所有字段相等时才相等；它们可作为字典键或业务联合主键的组成。
 - Bot 不因“当前由它观察到”而默认进入 Ref。只有平台 ID 本身是 App-local 时，稳定 AppID 才作为 identity
   authority 进入 namespace；单纯按 Bot 隔离业务数据仍由消费者显式增加业务维度。
-- `SceneRef.id` 是完整、规范且可持久化的场景标识，未必逐字等于 `session.scene.id`。
+- `SceneRef.id` 是被引用场景在当前 namespace 内的完整规范 ID；parent-local Scene 把必要父坐标编入 id。
 - `session.scene_path` 是消费者可用于当前部署分桶的会话路径，不是 canonical scene identity；它不直接进入
   `SceneRef` 或 codec，具体边界见[会话路径与可持久化场景身份](scene-path-and-durable-identity.md)。
-- Scene 拓扑是可变资料，不默认进入 `SceneRef`；若原始 ID 只在父级内唯一，提取层必须组合完整 ID 或拒绝。
+- Scene 拓扑是可变资料，不默认进入 `SceneRef`；只有区分 parent-local 实体所必需的稳定父坐标进入复合 ID，
+  无法证明唯一范围或规范编码时拒绝。
 - codec 负责跨存储复用；数据库布局、索引和业务 record ID 由消费者决定。
 - Ref 存在不等于 Uninfo 资料当前存在、Member 已确认、实体可重新查询或当前可达；只有已验证且可发送的
   Ref 能转换为 Target。
@@ -143,9 +144,9 @@ scope 交给运行时选择；当 identity namespace 已证明是 App-local 时�
 留在静态表中。
 
 Telegram topic 是当前 parent-local Scene 规则：当 Uninfo Session 把它表示为
-`CHANNEL_TEXT / message_thread_id` 并提供直接 parent chat 时，私有平台规则将两者规范化为
-`<chat_id>:<message_thread_id>`，外层 codec 再把其中的冒号编码为 `%3A`。Telegram 规则只解释 Session
-已经提供的 Scene 事实，不从 raw Event 修正 type、ID 或 parent。`ref_to_target()` 会把完整 locator 还原为
+`CHANNEL_TEXT / message_thread_id` 并提供直接 parent chat 时，私有平台规则生成
+`namespace="Telegram"` 与完整 `id="<chat_id>:<message_thread_id>"`。Telegram 规则只解释 Session 已经提供的
+Scene 事实，不从 raw Event 修正 type、ID 或 parent。`ref_to_target()` 从复合 id 还原
 `Target.id=chat_id` 与 `extra.message_thread_id`，并按 chat ID 正负区分私聊与群聊 Topic。
 
 首批来源是 OneBot V11 / Milky × QQClient、原生 Telegram 和原生 Discord；当前另外支持 QQAPI C2C User/Scene、

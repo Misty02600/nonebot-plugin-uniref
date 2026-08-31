@@ -70,14 +70,14 @@ def test_plain_context_builds_current_and_explicit_refs() -> None:
         namespace="QQClient", type=SceneKind.GROUP, id="456"
     )
     refs = _get_ref_context(bot, session)
-    assert refs.user("other-user") == UserRef(
+    assert refs.user("789") == UserRef(
         namespace="QQClient",
-        id="other-user",
+        id="789",
     )
-    assert refs.scene("other-scene") == SceneRef(
+    assert refs.scene("987") == SceneRef(
         namespace="QQClient",
         type=SceneKind.GROUP,
-        id="other-scene",
+        id="987",
     )
 
 
@@ -92,6 +92,29 @@ def test_ref_context_validates_required_ids_and_current_scene_type() -> None:
         refs.scene("")
     with pytest.raises(RefUnavailableError, match="unsupported Uninfo scene type"):
         _get_ref_context(bot, _session(scene_type=999)).scene("scene")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("adapter", "scope"),
+    [
+        (SupportAdapter.onebot11, SupportScope.qq_client),
+        (SupportAdapter.telegram, SupportScope.telegram),
+        (SupportAdapter.discord, SupportScope.discord),
+    ],
+)
+def test_ref_context_rejects_invalid_known_platform_ids(
+    adapter: SupportAdapter,
+    scope: SupportScope,
+) -> None:
+    refs = _get_ref_context(
+        _bot("bot-1", adapter),
+        _session(adapter=adapter, scope=scope),
+    )
+
+    with pytest.raises(ValueError, match="canonical decimal integer"):
+        refs.user("not-an-id")
+    with pytest.raises(ValueError, match="canonical decimal integer"):
+        refs.scene("123:456")
 
 
 def test_same_entity_observed_by_two_bots_has_same_ref() -> None:

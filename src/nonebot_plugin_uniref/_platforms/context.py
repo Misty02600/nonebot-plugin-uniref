@@ -7,11 +7,12 @@ from nonebot_plugin_uninfo import SceneType, Session, SupportAdapter, SupportSco
 from ..exceptions import RefUnavailableError
 from ..refs import SceneKind, SceneRef, UserRef
 from ._types import _IdentityPolicy, _validate_value
+from ._validation import _validate_known_ref_id
 from .feishu import _build_feishu_identity_policy
 from .qqapi import _build_qqapi_identity_policy
 from .telegram import (
     _TELEGRAM_NAMESPACE,
-    _resolve_telegram_scene_id,
+    _resolve_telegram_scene_identity,
 )
 
 _SCENE_KINDS = {
@@ -31,7 +32,9 @@ class _IdentitySourceRule:
     policy_factory: Callable[[Bot, Session, Event | None], _IdentityPolicy] | None = (
         None
     )
-    scene_id_resolver: Callable[[Session, SceneType, str], str] | None = None
+    scene_identity_resolver: (
+        Callable[[Session, SceneType, str], tuple[str, str]] | None
+    ) = None
 
 
 # Adapter 只证明输入来源；namespace 才定义持久化身份的相等域。
@@ -47,7 +50,7 @@ _VERIFIED_IDENTITY_SOURCES = {
     ("Telegram", _TELEGRAM_NAMESPACE): _IdentitySourceRule(
         _TELEGRAM_NAMESPACE,
         "nonebot.adapters.telegram",
-        scene_id_resolver=_resolve_telegram_scene_id,
+        scene_identity_resolver=_resolve_telegram_scene_identity,
     ),
     ("Discord", "Discord"): _IdentitySourceRule(
         "Discord",
@@ -149,32 +152,36 @@ class _RefContext:
     def user(self, user_id: str) -> UserRef:
         """在当前用户 ID family 中构造 Ref。
 
-        调用方负责保证 ``user_id`` 确实来自当前 family；本方法只验证当前
-        Bot、Session 与必要 Event 能否证明该 family。
+        本方法验证 ``user_id`` 符合当前已知 family 的本地格式；调用方仍负责
+        保证它确实来自该 family，且不验证对应实体是否存在。
         """
         if self._policy is None:
-            return UserRef(namespace=self._source.namespace, id=user_id)
+            namespace = self._source.namespace
+        else:
+            scene_type, _ = _resolve_scene_type(self._session.scene.type)
+            namespace = self._policy.user_namespace(scene_type)
 
-        scene_type, _ = _resolve_scene_type(self._session.scene.type)
-        namespace = self._policy.user_namespace(scene_type)
-        return UserRef(namespace=namespace, id=user_id)
+        ref = UserRef(namespace=namespace, id=user_id)
+        _validate_known_ref_id(ref)
+        return ref
 
     def scene(self, scene_id: str) -> SceneRef:
         """在当前场景 ID family 与类型中构造 Ref。"""
         scene_type, ref_scene_type = _resolve_scene_type(self._session.scene.type)
-        if self._source.scene_id_resolver is not None:
-            scene_id = self._source.scene_id_resolver(
+        if self._source.scene_identity_resolver is not None:
+            namespace, scene_id = self._source.scene_identity_resolver(
                 self._session,
                 scene_type,
                 scene_id,
             )
-
-        if self._policy is not None:
+        elif self._policy is not None:
             namespace = self._policy.scene_namespace(scene_type)
         else:
             namespace = self._source.namespace
 
-        return SceneRef(namespace=namespace, type=ref_scene_type, id=scene_id)
+        ref = SceneRef(namespace=namespace, type=ref_scene_type, id=scene_id)
+        _validate_known_ref_id(ref)
+        return ref
 
 
 def _get_ref_context(

@@ -19,11 +19,7 @@ _TELEGRAM_NAMESPACE = "Telegram"
 
 def _build_telegram_topic_id(chat_id: str, thread_id: str) -> str:
     chat = _parse_canonical_integer(chat_id, "Telegram topic chat_id", positive=False)
-    thread = _parse_canonical_integer(
-        thread_id,
-        "Telegram message_thread_id",
-        positive=True,
-    )
+    thread = _parse_telegram_thread_id(thread_id)
     return f"{chat}:{thread}"
 
 
@@ -39,28 +35,31 @@ def _parse_telegram_topic_id(value: str) -> tuple[str, int]:
         "Telegram topic chat_id",
         positive=False,
     )
-    thread = _parse_canonical_integer(
-        thread_id,
+    return str(chat), _parse_telegram_thread_id(thread_id)
+
+
+def _parse_telegram_thread_id(value: str) -> int:
+    return _parse_canonical_integer(
+        value,
         "Telegram message_thread_id",
         positive=True,
     )
-    return str(chat), thread
 
 
-def _resolve_telegram_scene_id(
+def _resolve_telegram_scene_identity(
     session: Session,
     scene_type: SceneType,
     scene_id: str,
-) -> str:
+) -> tuple[str, str]:
     if scene_type != SceneType.CHANNEL_TEXT:
-        return scene_id
+        return _TELEGRAM_NAMESPACE, scene_id
 
     parent = session.scene.parent
     if parent is None or parent.type != SceneType.GUILD or parent.parent is not None:
         raise RefUnavailableError(
             "Telegram topic identity requires a direct parent chat"
         )
-    return _build_telegram_topic_id(parent.id, scene_id)
+    return _TELEGRAM_NAMESPACE, _build_telegram_topic_id(parent.id, scene_id)
 
 
 def _telegram_selector(

@@ -62,6 +62,12 @@ def test_ref_codec_preserves_unicode_normalization_forms() -> None:
     assert encode_ref(nfc) != encode_ref(nfd)
 
 
+def test_codec_does_not_apply_platform_id_rules() -> None:
+    ref = UserRef(namespace="QQClient", id="not-a-qq-number")
+
+    assert decode_ref(encode_ref(ref)) == ref
+
+
 @pytest.mark.parametrize(
     "value",
     [

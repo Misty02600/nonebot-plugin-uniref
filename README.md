@@ -51,7 +51,7 @@ async def handle(user_ref: EventUserRef, scene_ref: EventSceneRef): ...
 `get_scene_ref(bot, session, event=None)`。
 无法建立 Ref 时抛出 `RefUnavailableError`。
 
-### 构造 Ref
+### 从事件上下文范围中构造任意 Ref
 
 ```python
 from nonebot_plugin_alconna import At, UniMsg
@@ -87,7 +87,6 @@ target = ref_to_target(ref, bot=bot)
 ```
 
 省略 `bot` 时由 Ref 限定候选；传入 `bot` 时严格绑定同一逻辑 Bot，不回退到其他账号。
-`ref_to_target()` 只构造发送地址，不保证 Bot 当前在线、具有权限或能够触达目标。
 
 ## 模型定义
 
@@ -100,14 +99,13 @@ target = ref_to_target(ref, bot=bot)
 
 ### `SceneRef`
 
-| 属性        | 类型 | 含义                       |
-| ----------- | ---- | -------------------------- |
-| `namespace` | str  | 场景 ID 所属的身份命名空间 |
-| `type`      | `SceneKind` | UniRef 定义的场景种类 |
-| `id`        | str  | 场景在该范围内的完整 ID    |
+| 属性        | 类型        | 含义                       |
+| ----------- | ----------- | -------------------------- |
+| `namespace` | str         | 场景 ID 所属的身份命名空间 |
+| `type`      | `SceneKind` | UniRef 定义的场景种类      |
+| `id`        | str         | 场景在该命名空间内的 ID    |
 
-`SceneKind` 包含 `private`、`group`、`guild`、`channel_text`、`channel_category` 和
-`channel_voice`；codec 仍将它们编码为对应的可读字符串。
+`SceneKind` 包含 `private`、`group`、`guild`、`channel_text`、`channel_category` 和 `channel_voice`。
 
 `namespace` 表示 ID 的相等范围；同一真人在不同 namespace 中可以拥有不同的 `UserRef`。Ref 不绑定运行中
 的 Bot，也不是数据库行引用。平台 ID 仅在某个 App 内有效时，对应平台的 AppID 会进入 `namespace`；
@@ -121,7 +119,7 @@ target = ref_to_target(ref, bot=bot)
 | 已验证 Adapter / 场景 | UserRef：namespace；ID                                      | SceneRef：namespace；type；ID                                                    |
 | --------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | OneBot V11、Milky     | `QQClient`；id=QQ 号                                        | `QQClient`；`private`：QQ 号；`group`：群号                                      |
-| Telegram              | `Telegram`；id=User ID                                      | `Telegram`；`private`、`group`：Chat ID；`channel_text`：`{Chat ID}:{Thread ID}` |
+| Telegram              | `Telegram`；id=User ID                                      | `Telegram`；`private`、`group`：id=Chat ID；`channel_text`：id=`{Chat ID}:{Thread ID}` |
 | Discord               | `Discord`；id=User Snowflake                                | `Discord`；`private`、`guild`、Channel；id=Snowflake                             |
 | QQ C2C                | `QQAPI:c2c:{QQ AppID}`；id=`user_openid`                    | `QQAPI:{QQ AppID}`；`private`；id=`user_openid`                                  |
 | QQ 群聊               | `QQAPI:group:{QQ AppID}:{group_openid}`；id=`member_openid` | `QQAPI:{QQ AppID}`；`group`；id=`group_openid`                                   |

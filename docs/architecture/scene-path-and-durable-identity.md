@@ -105,8 +105,8 @@ breaking release 明确兼容与数据处理边界，不能随普通升级静默
 
 1. `SceneRef` 必须保留稳定的 Scene type；跨实体存储还必须保留 User/Scene kind。
 2. User 与 Scene 的 namespace 分别按 ID authority、ID family 和必要的 App、tenant 或实例边界解析。
-3. `SceneRef.id` 是平台规则生成的完整 canonical locator，不直接等于 `scene_path`；全局 ID 使用裸 ID，
-   parent-local ID 使用无歧义的结构化组合。
+3. `SceneRef.id` 是实体在当前 namespace 内的完整规范 ID，不直接等于 `scene_path`；parent-local
+   ID 把定位实体所需的稳定父坐标编入复合 id。
 4. parent、guild、Bot 和 Adapter 只有在决定实体相等性时才能进入 Ref；查询、拓扑和路由上下文保持独立。
 5. 未验证来源、未知唯一范围和无法稳定编码的复合场景必须显式拒绝。
 6. 现有 kind 的 codec grammar 与已生成 identity namespace 都是稳定契约；新增 kind/family 不能改写旧值，真正
@@ -115,10 +115,10 @@ breaking release 明确兼容与数据处理边界，不能随普通升级静默
 
 当前实现已经具备 type、kind、规范 codec、来源验证和安全拒绝，并以 QQAPI 规则验证了 per-entity
 namespace：同一个群 Session 的成员 UserRef 按 App 与群限定，群 SceneRef 则使用独立的 group namespace；
-公开文字子频道使用原始 `channel_id`，只把 Guild parent 用于事件交叉验证。Telegram topic 则把已验证为十进制
-整数的 chat ID 与 thread ID 规范组合为 `<chat_id>:<message_thread_id>`；同一格式同时表达负数 chat ID 的
-群 Topic 与正数 chat ID 的私聊 Topic，外层 codec 负责转义分隔符。自动提取只组合 Uninfo Session 已经
-表达为 `CHANNEL_TEXT + parent` 的事实，不从 raw Event 补齐缺失字段。其他来源
+公开文字子频道使用原始 `channel_id`，只把 Guild parent 用于事件交叉验证。Telegram topic 把规范十进制
+chat ID 与 thread ID 组成 `SceneRef(namespace="Telegram", type=channel_text, id="<chat_id>:<thread_id>")`；
+负数 chat ID 表示群 Topic，正数表示私聊 Topic。自动提取只使用 Uninfo
+Session 已经表达为 `CHANNEL_TEXT + parent` 的事实，不从 raw Event 补齐缺失字段。其他来源
 仍需按各自 ID authority 增加规则，不能直接复用 Telegram 的组件约束或 grammar。详见
 [平台支持矩阵](platform-support.md)。
 

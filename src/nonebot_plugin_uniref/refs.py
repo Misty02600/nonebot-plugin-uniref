@@ -46,7 +46,7 @@ class SceneRef:
     Attributes:
         namespace: 场景 ID 所属的身份命名空间。
         type: UniRef 定义的场景种类。
-        id: 场景在该范围内的完整规范标识，未必等于 Uninfo 的原始场景 ID。
+        id: 场景在该命名空间内的完整规范 ID。
     """
 
     namespace: str

@@ -8,6 +8,7 @@ from nonebot_plugin_alconna import (
     Target,
 )
 
+from ._platforms._validation import _validate_known_ref_id
 from ._platforms.feishu import _resolve_feishu_target_route
 from ._platforms.qqapi import _resolve_qqapi_target_route
 from ._platforms.telegram import _resolve_telegram_target_route
@@ -120,6 +121,7 @@ def ref_to_target(
 
     platform_route = None
     try:
+        _validate_known_ref_id(ref)
         for resolver in _PLATFORM_ROUTE_RESOLVERS:
             if (platform_route := resolver(ref, bot)) is not None:
                 break
