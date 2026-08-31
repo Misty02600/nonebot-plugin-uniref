@@ -3,8 +3,21 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from nonebot.adapters.telegram.event import ForumTopicMessageEvent, GroupMessageEvent
+from nonebot.adapters.telegram.event import Event as TelegramEvent
+from nonebot.adapters.telegram.event import (
+    ForumTopicEditedMessageEvent,
+    ForumTopicMessageEvent,
+    GroupMessageEvent,
+)
 from nonebot.exception import ActionFailed
+from nonebot_plugin_uninfo import (
+    Scene,
+    SceneType,
+    Session,
+    SupportAdapter,
+    SupportScope,
+    User,
+)
 from nonebot_plugin_uninfo.adapters.telegram.main import fetcher
 
 from nonebot_plugin_uniref import (
@@ -15,6 +28,9 @@ from nonebot_plugin_uniref import (
     get_scene_ref,
     get_user_ref,
 )
+from nonebot_plugin_uniref._platforms.context import _get_ref_context
+
+_SUPERGROUP_ID = -1001234567890
 
 
 def _bot(self_id: str = "999") -> Any:
@@ -30,20 +46,34 @@ def _bot(self_id: str = "999") -> Any:
 
 
 def _event(
-    event_type: type[GroupMessageEvent] | type[ForumTopicMessageEvent],
-) -> GroupMessageEvent | ForumTopicMessageEvent:
+    event_type: type[Any],
+    *,
+    chat_id: int = _SUPERGROUP_ID,
+    thread_id: int | None = None,
+) -> Any:
     data: dict[str, Any] = {
         "message_id": 1,
         "date": 1,
-        "chat": {"id": -1001, "type": "supergroup", "title": "group"},
+        "text": "hello",
+        "chat": {"id": chat_id, "type": "supergroup", "title": "group"},
         "from": {"id": 123, "is_bot": False, "first_name": "Alice"},
     }
-    if event_type is ForumTopicMessageEvent:
-        data.update({"message_thread_id": 7, "is_topic_message": True})
-    return event_type.model_validate(data)
+    if thread_id is not None:
+        data.update({"message_thread_id": thread_id, "is_topic_message": True})
+    edited = event_type is ForumTopicEditedMessageEvent
+    if edited:
+        data["edit_date"] = 2
+    event = TelegramEvent.parse_event(
+        {
+            "update_id": 1,
+            "edited_message" if edited else "message": data,
+        }
+    )
+    assert type(event) is event_type
+    return event
 
 
-def _fetch_session(bot: Any, event: GroupMessageEvent | ForumTopicMessageEvent):
+def _fetch_session(bot: Any, event: Any) -> Session:
     fetcher.clean()
     try:
         return asyncio.run(fetcher.fetch(bot, event))
@@ -51,23 +81,78 @@ def _fetch_session(bot: Any, event: GroupMessageEvent | ForumTopicMessageEvent):
         fetcher.clean()
 
 
-def test_telegram_group_message_produces_chat_and_user_refs() -> None:
+def test_telegram_group_or_general_message_produces_chat_and_user_refs() -> None:
     bot = _bot()
     event = _event(GroupMessageEvent)
     session = _fetch_session(bot, event)
 
-    assert get_user_ref(bot, session, event) == UserRef(namespace="Telegram", id="123")
+    assert get_user_ref(bot, session, event) == UserRef("Telegram", "123")
     assert get_scene_ref(bot, session, event) == SceneRef(
-        namespace="Telegram",
-        type=SceneKind.GROUP,
-        id="-1001",
+        "Telegram",
+        SceneKind.GROUP,
+        str(_SUPERGROUP_ID),
     )
 
 
-def test_telegram_forum_topic_remains_rejected() -> None:
+@pytest.mark.parametrize(
+    "event_type",
+    [ForumTopicMessageEvent, ForumTopicEditedMessageEvent],
+)
+def test_telegram_forum_topic_combines_session_parent_and_thread(
+    event_type: type[Any],
+) -> None:
     bot = _bot()
-    event = _event(ForumTopicMessageEvent)
+    event = _event(event_type, thread_id=7)
     session = _fetch_session(bot, event)
 
-    with pytest.raises(RefUnavailableError, match="Telegram topic"):
-        get_scene_ref(bot, session, event)
+    assert session.scene.type == SceneType.CHANNEL_TEXT
+    assert session.scene.id == "7"
+    assert session.scene.parent is not None
+    assert session.scene.parent.id == str(_SUPERGROUP_ID)
+    assert get_scene_ref(bot, session, event) == SceneRef(
+        "Telegram",
+        SceneKind.CHANNEL_TEXT,
+        f"{_SUPERGROUP_ID}:7",
+    )
+    assert _get_ref_context(bot, session, event).scene("8") == SceneRef(
+        "Telegram",
+        SceneKind.CHANNEL_TEXT,
+        f"{_SUPERGROUP_ID}:8",
+    )
+
+
+def test_telegram_topic_identity_includes_its_chat() -> None:
+    bot = _bot()
+    first_event = _event(ForumTopicMessageEvent, thread_id=7)
+    second_event = _event(
+        ForumTopicMessageEvent,
+        chat_id=_SUPERGROUP_ID - 1,
+        thread_id=7,
+    )
+
+    first = get_scene_ref(bot, _fetch_session(bot, first_event), first_event)
+    second = get_scene_ref(bot, _fetch_session(bot, second_event), second_event)
+
+    assert first.id == f"{_SUPERGROUP_ID}:7"
+    assert second.id == f"{_SUPERGROUP_ID - 1}:7"
+    assert first != second
+
+
+@pytest.mark.parametrize(
+    "parent",
+    [None, Scene(id=str(_SUPERGROUP_ID), type=SceneType.GROUP)],
+)
+def test_telegram_topic_requires_a_direct_chat_parent(
+    parent: Scene | None,
+) -> None:
+    bot = _bot()
+    session = Session(
+        self_id=bot.self_id,
+        adapter=SupportAdapter.telegram,
+        scope=SupportScope.telegram,
+        user=User(id="123"),
+        scene=Scene(id="7", type=SceneType.CHANNEL_TEXT, parent=parent),
+    )
+
+    with pytest.raises(RefUnavailableError, match="direct parent chat"):
+        get_scene_ref(bot, session)

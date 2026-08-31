@@ -10,6 +10,7 @@ from nonebot_plugin_alconna import (
 
 from ._platforms.feishu import _resolve_feishu_target_route
 from ._platforms.qqapi import _resolve_qqapi_target_route
+from ._platforms.telegram import _resolve_telegram_target_route
 from .exceptions import TargetUnavailableError
 from .refs import SceneKind, SceneRef, UserRef
 
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 _PLATFORM_ROUTE_RESOLVERS: Final = (
     _resolve_qqapi_target_route,
     _resolve_feishu_target_route,
+    _resolve_telegram_target_route,
 )
 
 # 简单平台用静态表即可；需要解析 authority 的平台由上面的 resolver 拥有规则。
@@ -125,6 +127,7 @@ def ref_to_target(
         raise TargetUnavailableError(str(error)) from error
 
     target_options: dict[str, Any] = {}
+    target_id = ref.id
     if platform_route is not None:
         channel = platform_route.channel
         private = platform_route.private
@@ -132,6 +135,10 @@ def ref_to_target(
         target_adapter = platform_route.adapter_name
         target_scope = platform_route.target_scope
         target_options["selector"] = platform_route.selector
+        if platform_route.target_id is not None:
+            target_id = platform_route.target_id
+        if platform_route.extra is not None:
+            target_options["extra"] = dict(platform_route.extra)
     else:
         parent_id = ""
         try:
@@ -163,7 +170,7 @@ def ref_to_target(
                 ) from error
 
     return Target(
-        ref.id,
+        target_id,
         parent_id,
         channel=channel,
         private=private,

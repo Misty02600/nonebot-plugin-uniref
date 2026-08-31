@@ -58,7 +58,7 @@ def test_user_ref_converts_to_private_target(
             False,
         ),
         (
-            SceneRef(namespace="Telegram", type=SceneKind.GROUP, id="456"),
+            SceneRef(namespace="Telegram", type=SceneKind.GROUP, id="-456"),
             False,
             False,
         ),

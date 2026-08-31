@@ -115,8 +115,11 @@ breaking release 明确兼容与数据处理边界，不能随普通升级静默
 
 当前实现已经具备 type、kind、规范 codec、来源验证和安全拒绝，并以 QQAPI 规则验证了 per-entity
 namespace：同一个群 Session 的成员 UserRef 按 App 与群限定，群 SceneRef 则使用独立的 group namespace；
-公开文字子频道使用原始 `channel_id`，只把 Guild parent 用于事件交叉验证。其他来源仍需按各自 ID authority 增加规则；
-Telegram topic 等 parent-local 场景也尚未定义复合 locator。详见
+公开文字子频道使用原始 `channel_id`，只把 Guild parent 用于事件交叉验证。Telegram topic 则把已验证为十进制
+整数的 chat ID 与 thread ID 规范组合为 `<chat_id>:<message_thread_id>`；同一格式同时表达负数 chat ID 的
+群 Topic 与正数 chat ID 的私聊 Topic，外层 codec 负责转义分隔符。自动提取只组合 Uninfo Session 已经
+表达为 `CHANNEL_TEXT + parent` 的事实，不从 raw Event 补齐缺失字段。其他来源
+仍需按各自 ID authority 增加规则，不能直接复用 Telegram 的组件约束或 grammar。详见
 [平台支持矩阵](platform-support.md)。
 
 ## 相关决定

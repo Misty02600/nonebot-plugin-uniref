@@ -142,9 +142,11 @@ scope 交给运行时选择；当 identity namespace 已证明是 App-local 时�
 局部 ID 约束、复杂 authority 或不能由静态表表达的 Target 语义时，才增加平台模块；简单的一一映射继续
 留在静态表中。
 
-当前已知的特殊边界是 Telegram topic：Uninfo 提供的 thread ID 只在 parent chat 内唯一，而项目尚未定义
-稳定的复合 ID 格式，因此 `RefContext.scene()` 与 `get_scene_ref()` 会显式拒绝
-`CHANNEL_TEXT`。这个检查位于私有提取层，以后可以按已验证的平台语义增量扩展，不扩大当前公开 API。
+Telegram topic 是当前 parent-local Scene 规则：当 Uninfo Session 把它表示为
+`CHANNEL_TEXT / message_thread_id` 并提供直接 parent chat 时，私有平台规则将两者规范化为
+`<chat_id>:<message_thread_id>`，外层 codec 再把其中的冒号编码为 `%3A`。Telegram 规则只解释 Session
+已经提供的 Scene 事实，不从 raw Event 修正 type、ID 或 parent。`ref_to_target()` 会把完整 locator 还原为
+`Target.id=chat_id` 与 `extra.message_thread_id`，并按 chat ID 正负区分私聊与群聊 Topic。
 
 首批来源是 OneBot V11 / Milky × QQClient、原生 Telegram 和原生 Discord；当前另外支持 QQAPI C2C User/Scene、
 群成员 User、群 Scene、公开文字子频道 User/Scene，以及国内飞书消息的 User、私聊 Scene 与群 Scene。QQ

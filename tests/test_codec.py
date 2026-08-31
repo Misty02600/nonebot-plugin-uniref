@@ -28,6 +28,22 @@ from nonebot_plugin_uniref import (
             ),
             "scene:Discord:channel_text:456",
         ),
+        (
+            SceneRef(
+                namespace="Telegram",
+                type=SceneKind.CHANNEL_TEXT,
+                id="-1001234567890:7",
+            ),
+            "scene:Telegram:channel_text:-1001234567890%3A7",
+        ),
+        (
+            SceneRef(
+                namespace="Telegram",
+                type=SceneKind.CHANNEL_TEXT,
+                id="123:7",
+            ),
+            "scene:Telegram:channel_text:123%3A7",
+        ),
     ],
 )
 def test_ref_codec_has_one_canonical_round_trip(

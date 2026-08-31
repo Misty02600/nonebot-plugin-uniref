@@ -118,16 +118,16 @@ target = ref_to_target(ref, bot=bot)
 `{...}` 表示决定 ID 相等范围的平台值；`id=` 后才是实际的 `Ref.id`。Scene 类型已经由 `SceneRef.type`
 保存，所以 namespace 不再重复 `private`、`group` 或 `channel`。
 
-| 已验证 Adapter / 场景 | UserRef：namespace；ID                                   | SceneRef：namespace；type；ID                        |
-| --------------------- | -------------------------------------------------------- | ---------------------------------------------------- |
-| OneBot V11、Milky     | `QQClient`；id=QQ 号                                     | `QQClient`；`private`：QQ 号；`group`：群号          |
-| Telegram              | `Telegram`；id=User ID                                   | `Telegram`；`private`、`group`；id=Chat ID           |
-| Discord               | `Discord`；id=User Snowflake                             | `Discord`；`private`、`guild`、Channel；id=Snowflake |
-| QQ C2C                | `QQAPI:c2c:{QQ AppID}`；id=`user_openid`                    | `QQAPI:{QQ AppID}`；`private`；id=`user_openid`     |
-| QQ 群聊               | `QQAPI:group:{QQ AppID}:{group_openid}`；id=`member_openid` | `QQAPI:{QQ AppID}`；`group`；id=`group_openid`      |
-| QQ 公开文字子频道     | `QQAPI:guild:{QQ AppID}:{guild_id}`；id=`author.id`         | `QQAPI:{QQ AppID}`；`channel_text`；id=`channel_id` |
-| 飞书私聊              | `Feishu:{Feishu AppID}`；id=`open_id`                       | 同 namespace；`private`；id=`open_id`               |
-| 飞书群聊              | `Feishu:{Feishu AppID}`；id=`open_id`                       | `Feishu`；`group`；id=`chat_id`                      |
+| 已验证 Adapter / 场景 | UserRef：namespace；ID                                      | SceneRef：namespace；type；ID                                                    |
+| --------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| OneBot V11、Milky     | `QQClient`；id=QQ 号                                        | `QQClient`；`private`：QQ 号；`group`：群号                                      |
+| Telegram              | `Telegram`；id=User ID                                      | `Telegram`；`private`、`group`：Chat ID；`channel_text`：`{Chat ID}:{Thread ID}` |
+| Discord               | `Discord`；id=User Snowflake                                | `Discord`；`private`、`guild`、Channel；id=Snowflake                             |
+| QQ C2C                | `QQAPI:c2c:{QQ AppID}`；id=`user_openid`                    | `QQAPI:{QQ AppID}`；`private`；id=`user_openid`                                  |
+| QQ 群聊               | `QQAPI:group:{QQ AppID}:{group_openid}`；id=`member_openid` | `QQAPI:{QQ AppID}`；`group`；id=`group_openid`                                   |
+| QQ 公开文字子频道     | `QQAPI:guild:{QQ AppID}:{guild_id}`；id=`author.id`         | `QQAPI:{QQ AppID}`；`channel_text`；id=`channel_id`                              |
+| 飞书私聊              | `Feishu:{Feishu AppID}`；id=`open_id`                       | 同 namespace；`private`；id=`open_id`                                            |
+| 飞书群聊              | `Feishu:{Feishu AppID}`；id=`open_id`                       | `Feishu`；`group`；id=`chat_id`                                                  |
 
 QQ UserRef 用 `c2c` / `group` / `guild` 区分三套用户 ID。群成员按 App 和群隔离，不能直接转换为发送
 Target；频道用户按 App 和 Guild 隔离，可以转换为频道私信 Target。

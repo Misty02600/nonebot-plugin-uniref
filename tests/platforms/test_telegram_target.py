@@ -1,0 +1,120 @@
+import asyncio
+from types import SimpleNamespace
+from typing import Any
+
+import nonebot
+import pytest
+from nonebot.adapters.telegram import Adapter as TelegramAdapter
+from nonebot.adapters.telegram import Bot as TelegramBot
+from nonebot.adapters.telegram.config import BotConfig
+from nonebot.adapters.telegram.message import Message as TelegramMessage
+from nonebot_plugin_alconna.uniseg.adapters.telegram.exporter import (
+    TelegramMessageExporter,
+)
+
+from nonebot_plugin_uniref import (
+    SceneKind,
+    SceneRef,
+    TargetUnavailableError,
+    ref_to_target,
+)
+
+_SUPERGROUP_TOPIC_ID = "-1001234567890:7"
+
+
+def _bot(self_id: str, adapter_name: str = "Telegram") -> Any:
+    return SimpleNamespace(
+        self_id=self_id,
+        adapter=SimpleNamespace(get_name=lambda: adapter_name),
+    )
+
+
+def test_telegram_topic_ref_builds_thread_target() -> None:
+    target = ref_to_target(
+        SceneRef("Telegram", SceneKind.CHANNEL_TEXT, _SUPERGROUP_TOPIC_ID)
+    )
+
+    assert target.id == "-1001234567890"
+    assert target.parent_id == ""
+    assert target.channel is False
+    assert target.private is False
+    assert target.adapter == "Telegram"
+    assert target.scope == "Telegram"
+    assert target.extra["message_thread_id"] == 7
+
+
+def test_telegram_private_topic_ref_builds_private_thread_target() -> None:
+    target = ref_to_target(SceneRef("Telegram", SceneKind.CHANNEL_TEXT, "123:7"))
+
+    assert target.id == "123"
+    assert target.parent_id == ""
+    assert target.channel is False
+    assert target.private is True
+    assert target.adapter == "Telegram"
+    assert target.scope == "Telegram"
+    assert target.extra["message_thread_id"] == 7
+
+
+def test_telegram_topic_target_respects_explicit_bot() -> None:
+    target = ref_to_target(
+        SceneRef("Telegram", SceneKind.CHANNEL_TEXT, _SUPERGROUP_TOPIC_ID),
+        bot=_bot("bot-1"),
+    )
+
+    assert target.selector is not None
+    assert asyncio.run(target.selector(_bot("bot-1")))
+    assert not asyncio.run(target.selector(_bot("bot-2")))
+    assert not asyncio.run(target.selector(_bot("bot-1", "Discord")))
+
+    with pytest.raises(TargetUnavailableError, match="cannot route"):
+        ref_to_target(
+            SceneRef("Telegram", SceneKind.CHANNEL_TEXT, _SUPERGROUP_TOPIC_ID),
+            bot=_bot("bot-1", "Discord"),
+        )
+
+
+@pytest.mark.parametrize(
+    "topic_id",
+    [
+        "7",
+        "0:7",
+        "-1001234567890:0",
+        "-01001234567890:7",
+        "-1001234567890:+7",
+        "-1001234567890:07",
+        "-1001234567890:7:8",
+    ],
+)
+def test_telegram_topic_target_rejects_noncanonical_ids(topic_id: str) -> None:
+    with pytest.raises(TargetUnavailableError, match="Telegram"):
+        ref_to_target(SceneRef("Telegram", SceneKind.CHANNEL_TEXT, topic_id))
+
+
+def test_telegram_exporter_receives_message_thread_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = ref_to_target(
+        SceneRef("Telegram", SceneKind.CHANNEL_TEXT, _SUPERGROUP_TOPIC_ID)
+    )
+    bot = TelegramBot(
+        TelegramAdapter(nonebot.get_driver()),
+        "bot-1",
+        config=BotConfig(token="test-token"),
+    )
+    sent: dict[str, Any] = {}
+
+    async def send_to(chat_id: int | str, **kwargs: Any) -> None:
+        sent["chat_id"] = chat_id
+        sent.update(kwargs)
+
+    monkeypatch.setattr(bot, "send_to", send_to)
+    asyncio.run(
+        TelegramMessageExporter().send_to(
+            target,
+            bot,
+            TelegramMessage("hello"),
+        )
+    )
+
+    assert sent["chat_id"] == "-1001234567890"
+    assert sent["message_thread_id"] == 7

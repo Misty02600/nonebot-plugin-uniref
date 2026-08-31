@@ -11,7 +11,7 @@ from .feishu import _build_feishu_identity_policy
 from .qqapi import _build_qqapi_identity_policy
 from .telegram import (
     _TELEGRAM_NAMESPACE,
-    _resolve_telegram_scene_namespace,
+    _resolve_telegram_scene_id,
 )
 
 _SCENE_KINDS = {
@@ -31,7 +31,7 @@ class _IdentitySourceRule:
     policy_factory: Callable[[Bot, Session, Event | None], _IdentityPolicy] | None = (
         None
     )
-    scene_namespace_resolver: Callable[[SceneType], str] | None = None
+    scene_id_resolver: Callable[[Session, SceneType, str], str] | None = None
 
 
 # Adapter 只证明输入来源；namespace 才定义持久化身份的相等域。
@@ -47,7 +47,7 @@ _VERIFIED_IDENTITY_SOURCES = {
     ("Telegram", _TELEGRAM_NAMESPACE): _IdentitySourceRule(
         _TELEGRAM_NAMESPACE,
         "nonebot.adapters.telegram",
-        scene_namespace_resolver=_resolve_telegram_scene_namespace,
+        scene_id_resolver=_resolve_telegram_scene_id,
     ),
     ("Discord", "Discord"): _IdentitySourceRule(
         "Discord",
@@ -162,10 +162,15 @@ class _RefContext:
     def scene(self, scene_id: str) -> SceneRef:
         """在当前场景 ID family 与类型中构造 Ref。"""
         scene_type, ref_scene_type = _resolve_scene_type(self._session.scene.type)
+        if self._source.scene_id_resolver is not None:
+            scene_id = self._source.scene_id_resolver(
+                self._session,
+                scene_type,
+                scene_id,
+            )
+
         if self._policy is not None:
             namespace = self._policy.scene_namespace(scene_type)
-        elif self._source.scene_namespace_resolver is not None:
-            namespace = self._source.scene_namespace_resolver(scene_type)
         else:
             namespace = self._source.namespace
 

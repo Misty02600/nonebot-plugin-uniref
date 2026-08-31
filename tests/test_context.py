@@ -172,19 +172,6 @@ def test_direct_call_rejects_event_from_another_adapter() -> None:
         get_user_ref(_bot("bot-1"), _session(), event)
 
 
-def test_telegram_topic_is_rejected_when_its_id_is_parent_local() -> None:
-    session = _session(
-        adapter=SupportAdapter.telegram,
-        scope=SupportScope.telegram,
-        scene_id="7",
-        scene_type=SceneType.CHANNEL_TEXT,
-        parent_scene_id="-1001",
-    )
-
-    with pytest.raises(RefUnavailableError, match="Telegram topic"):
-        get_scene_ref(_bot("bot-1", SupportAdapter.telegram), session)
-
-
 def test_telegram_group_still_uses_its_chat_id() -> None:
     ref = get_scene_ref(
         _bot("bot-1", SupportAdapter.telegram),
