@@ -1,6 +1,6 @@
 [project]
 name = "nonebot-plugin-uniref"
-version = "0.2.0"
+version = "0.3.0"
 description = "Portable and serializable entity references for NoneBot"
 readme = "README.md"
 license = "MIT"
