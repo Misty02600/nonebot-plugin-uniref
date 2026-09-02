@@ -14,10 +14,10 @@ from nonebot_plugin_uniref import (
     [
         (
             UserRef(
-                namespace="QQAPI:c2c:应用:一/%",
+                namespace="QQAPI:应用:一/%:c2c",
                 id="user/openid:一",
             ),
-            "user:QQAPI%3Ac2c%3A%E5%BA%94%E7%94%A8%3A%E4%B8%80%2F%25:"
+            "user:QQAPI%3A%E5%BA%94%E7%94%A8%3A%E4%B8%80%2F%25%3Ac2c:"
             "user%2Fopenid%3A%E4%B8%80",
         ),
         (

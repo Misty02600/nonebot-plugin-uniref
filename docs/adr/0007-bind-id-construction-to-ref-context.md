@@ -51,5 +51,8 @@ Session、Event 和 SceneType 又会暴露 UniRef 的内部验证参数。
 
 ## 相关决定
 
+- [ADR-0011](0011-use-a-single-ref-context-dependency.md)部分替代了独立 Event Ref 别名和
+  `user(id)` / `scene(id)` 命名；RefContext 绑定来源与按 family 构造的原则保持有效。
 - [ADR-0005：以 namespace 表达按实体解析的最小相等域](0005-use-minimal-per-entity-identity-namespaces.md)
 - [ADR-0008：自动提取只承诺每个 Adapter 单 Bot](0008-limit-automatic-extraction-to-one-bot-per-adapter.md)
+- [ADR-0010：以稳定 namespace 配合完整规范 ID](0010-use-stable-namespaces-and-complete-entity-ids.md)

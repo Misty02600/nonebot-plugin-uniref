@@ -113,6 +113,8 @@ grammar、异常类型和首批安全 scope 映射在实现前落实，但不得
   字段名 `scope`；最小值对象、相等性与后端中立原则保持有效。
 - [ADR-0006：采用无前缀、无版本的稳定 Ref 编码](0006-adopt-stable-unversioned-ref-encoding.md)部分替代了
   “编码必须具备版本”和“拒绝不支持版本”的要求；Ref kind、规范编码与严格失败语义保持有效。
+- [ADR-0011](0011-use-a-single-ref-context-dependency.md)部分替代了本文公开 `EventUserRef` /
+  `EventSceneRef` 的依赖注入方案；普通直接函数与最小值对象原则保持有效。
 - [项目边界与公开契约](../architecture/overview.md)
 - [ADR-0004：通过可选 Alconna 集成从 Ref 派生发送目标](0004-derive-alconna-targets-from-refs.md)部分替代了
   “v0.1 不提供 Ref 到 Target 转换”的非目标；Ref 数据模型和其余决定保持有效。

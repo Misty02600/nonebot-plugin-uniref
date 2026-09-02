@@ -55,4 +55,5 @@ key。
 
 - 部分替代 [ADR-0001](0001-adopt-minimal-entity-ref-protocol.md) 中“编码必须携带版本”的要求；kind、规范
   编码与严格失败语义保持不变。
-- namespace 的相等语义由 [ADR-0005](0005-use-minimal-per-entity-identity-namespaces.md)定义。
+- namespace 与完整规范 ID 的当前边界由
+  [ADR-0010](0010-use-stable-namespaces-and-complete-entity-ids.md)定义。

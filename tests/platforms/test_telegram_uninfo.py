@@ -114,10 +114,16 @@ def test_telegram_forum_topic_uses_a_complete_topic_id(
         SceneKind.CHANNEL_TEXT,
         f"{_SUPERGROUP_ID}:7",
     )
-    assert _get_ref_context(bot, session, event).scene("8") == SceneRef(
+    refs = _get_ref_context(bot, session, event)
+    assert refs.build_scene_ref("8") == SceneRef(
         "Telegram",
         SceneKind.CHANNEL_TEXT,
         f"{_SUPERGROUP_ID}:8",
+    )
+    assert refs.parent_scene_ref == SceneRef(
+        "Telegram",
+        SceneKind.GUILD,
+        str(_SUPERGROUP_ID),
     )
 
 

@@ -63,7 +63,7 @@ def test_qqapi_c2c_context_uses_app_local_user_openid() -> None:
         scene_type=SceneType.PRIVATE,
     )
     bot = _bot(app_id)
-    user_namespace = "QQAPI:c2c:应用:一/%"
+    user_namespace = "QQAPI:应用:一/%:c2c"
     scene_namespace = "QQAPI:应用:一/%"
 
     assert get_user_ref(bot, session) == UserRef(user_namespace, "user-openid")
@@ -74,8 +74,8 @@ def test_qqapi_c2c_context_uses_app_local_user_openid() -> None:
     )
 
     refs = _get_ref_context(bot, session)
-    assert refs.user("other-user") == UserRef(user_namespace, "other-user")
-    assert refs.scene("other-user") == SceneRef(
+    assert refs.build_user_ref("other-user") == UserRef(user_namespace, "other-user")
+    assert refs.build_scene_ref("other-user") == SceneRef(
         scene_namespace,
         SceneKind.PRIVATE,
         "other-user",
@@ -91,12 +91,12 @@ def test_qqapi_group_context_separates_member_and_scene_families() -> None:
         scene_type=SceneType.GROUP,
     )
     bot = _bot(app_id)
-    user_namespace = "QQAPI:group:app:1:group-openid"
+    user_namespace = "QQAPI:app:1:group"
     scene_namespace = "QQAPI:app:1"
 
     user_ref = get_user_ref(bot, session)
-    assert user_ref == UserRef(user_namespace, "member-openid")
-    assert user_ref != UserRef("QQAPI:c2c:app:1", "member-openid")
+    assert user_ref == UserRef(user_namespace, "group-openid:member-openid")
+    assert user_ref != UserRef("QQAPI:app:1:c2c", "member-openid")
     assert get_scene_ref(bot, session) == SceneRef(
         scene_namespace,
         SceneKind.GROUP,
@@ -104,8 +104,11 @@ def test_qqapi_group_context_separates_member_and_scene_families() -> None:
     )
 
     refs = _get_ref_context(bot, session)
-    assert refs.user("other-member") == UserRef(user_namespace, "other-member")
-    assert refs.scene("other-group") == SceneRef(
+    assert refs.build_user_ref("other-member") == UserRef(
+        user_namespace,
+        "group-openid:other-member",
+    )
+    assert refs.build_scene_ref("other-group") == SceneRef(
         scene_namespace,
         SceneKind.GROUP,
         "other-group",

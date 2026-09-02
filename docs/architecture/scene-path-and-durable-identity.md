@@ -56,7 +56,7 @@ parent="a",   child="b_c"
 - Telegram topic 的 thread ID 只在 parent chat 内唯一，parent 必须进入完整身份；
 - `SceneType.GROUP` 分支始终忽略 parent，不能保护可能存在的 parent-local group ID。
 
-因此，完整 locator 应由经过审计的平台规则生成。parent 只在消歧确实需要时进入 locator；可变拓扑和发送
+因此，完整规范 ID 应由经过审计的平台规则生成。parent 只在消歧确实需要时进入复合 ID；可变拓扑和发送
 上下文不能为了复用 `scene_path` 而进入所有 Scene 的相等性。
 
 ### `SupportScope` 不是完整 identity namespace
@@ -104,7 +104,7 @@ breaking release 明确兼容与数据处理边界，不能随普通升级静默
 ## 对 UniRef 设计的约束
 
 1. `SceneRef` 必须保留稳定的 Scene type；跨实体存储还必须保留 User/Scene kind。
-2. User 与 Scene 的 namespace 分别按 ID authority、ID family 和必要的 App、tenant 或实例边界解析。
+2. User 与 Scene 的 namespace 分别按产品空间、签发 authority、ID family 和必要的 App、tenant 或实例解析。
 3. `SceneRef.id` 是实体在当前 namespace 内的完整规范 ID，不直接等于 `scene_path`；parent-local
    ID 把定位实体所需的稳定父坐标编入复合 id。
 4. parent、guild、Bot 和 Adapter 只有在决定实体相等性时才能进入 Ref；查询、拓扑和路由上下文保持独立。
@@ -113,11 +113,11 @@ breaking release 明确兼容与数据处理边界，不能随普通升级静默
    不兼容的变化必须另行明确兼容、迁移或拒绝边界。
 7. `ref_to_target()` 只接受能够从 Ref 无歧义恢复的受支持目标，不能把 `scene_path` 当作可拆分地址。
 
-当前实现已经具备 type、kind、规范 codec、来源验证和安全拒绝，并以 QQAPI 规则验证了 per-entity
-namespace：同一个群 Session 的成员 UserRef 按 App 与群限定，群 SceneRef 则使用独立的 group namespace；
-公开文字子频道使用原始 `channel_id`，只把 Guild parent 用于事件交叉验证。Telegram topic 把规范十进制
-chat ID 与 thread ID 组成 `SceneRef(namespace="Telegram", type=channel_text, id="<chat_id>:<thread_id>")`；
-负数 chat ID 表示群 Topic，正数表示私聊 Topic。自动提取只使用 Uninfo
+当前实现已经具备 type、kind、规范 codec、来源验证和安全拒绝。QQAPI 群成员与频道用户分别把群/Guild
+坐标和局部用户 ID 组成完整规范 ID，群与频道 Scene 则使用各自原始 ID。公开文字子频道只把 Guild parent
+用于事件交叉验证。Telegram topic 把规范十进制 chat ID 与 thread ID 组成
+`SceneRef(namespace="Telegram", type=channel_text, id="<chat_id>:<thread_id>")`；负数 chat ID 表示群 Topic，
+正数表示私聊 Topic。自动提取只使用 Uninfo
 Session 已经表达为 `CHANNEL_TEXT + parent` 的事实，不从 raw Event 补齐缺失字段。其他来源
 仍需按各自 ID authority 增加规则，不能直接复用 Telegram 的组件约束或 grammar。详见
 [平台支持矩阵](platform-support.md)。
@@ -128,4 +128,5 @@ Session 已经表达为 `CHANNEL_TEXT + parent` 的事实，不从 raw Event 补
 - [ADR-0002：由 UniRef 从 Uninfo 事实生成持久化身份](../adr/0002-generate-persistent-identity-from-uninfo-facts.md)
 - [ADR-0003：v0.1 只从已验证的 Uninfo 来源提取 Ref](../adr/0003-only-extract-from-verified-uninfo-sources.md)
 - [ADR-0005：以 namespace 表达按实体解析的最小相等域](../adr/0005-use-minimal-per-entity-identity-namespaces.md)
+- [ADR-0010：以稳定 namespace 配合完整规范 ID](../adr/0010-use-stable-namespaces-and-complete-entity-ids.md)
 - [ADR-0006：采用无前缀、无版本的稳定 Ref 编码](../adr/0006-adopt-stable-unversioned-ref-encoding.md)

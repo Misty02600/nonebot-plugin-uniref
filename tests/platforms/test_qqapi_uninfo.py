@@ -157,7 +157,7 @@ def test_qq_c2c_real_event_produces_app_qualified_refs() -> None:
     session = _fetch_session(bot, event)
 
     expected_user = UserRef(
-        namespace="QQAPI:c2c:app-1",
+        namespace="QQAPI:app-1:c2c",
         id="user-openid",
     )
     expected_scene = SceneRef(
@@ -183,8 +183,8 @@ def test_qq_group_real_event_produces_group_local_member_and_scene_refs(
     session = _fetch_session(bot, event)
 
     expected_user = UserRef(
-        namespace="QQAPI:group:app-1:group-openid",
-        id="member-openid",
+        namespace="QQAPI:app-1:group",
+        id="group-openid:member-openid",
     )
     expected_scene = SceneRef(
         namespace="QQAPI:app-1",
@@ -208,12 +208,19 @@ def test_qq_channel_message_produces_guild_user_and_app_scene_refs(
     assert session.scene.parent is not None
     assert session.scene.parent.id == "guild-1"
     assert get_user_ref(bot, session, event) == UserRef(
-        namespace="QQAPI:guild:app-1:guild-1",
-        id="guild-user-1",
+        namespace="QQAPI:app-1:guild",
+        id="guild-1:guild-user-1",
     )
-    assert _get_ref_context(bot, session, event).user("mentioned-user") == UserRef(
-        namespace="QQAPI:guild:app-1:guild-1",
-        id="mentioned-user",
+    assert _get_ref_context(bot, session, event).build_user_ref(
+        "mentioned-user"
+    ) == UserRef(
+        namespace="QQAPI:app-1:guild",
+        id="guild-1:mentioned-user",
+    )
+    assert _get_ref_context(bot, session, event).parent_scene_ref == SceneRef(
+        namespace="QQAPI:app-1",
+        type=SceneKind.GUILD,
+        id="guild-1",
     )
     scene_ref = get_scene_ref(bot, session, event)
     assert scene_ref == SceneRef(
@@ -406,18 +413,18 @@ def test_qq_interaction_real_event_uses_same_verified_domains(
     assert get_scene_ref(bot, session, event) == expected_scene
     if chat_type == 2:
         assert get_user_ref(bot, session, event) == UserRef(
-            namespace="QQAPI:c2c:app-1",
+            namespace="QQAPI:app-1:c2c",
             id="user-openid",
         )
     elif chat_type == 1:
         assert get_user_ref(bot, session, event) == UserRef(
-            namespace="QQAPI:group:app-1:group-openid",
-            id="member-openid",
+            namespace="QQAPI:app-1:group",
+            id="group-openid:member-openid",
         )
     else:
         assert get_user_ref(bot, session, event) == UserRef(
-            namespace="QQAPI:guild:app-1:guild-1",
-            id="guild-user-1",
+            namespace="QQAPI:app-1:guild",
+            id="guild-1:guild-user-1",
         )
 
 

@@ -11,22 +11,26 @@
 |---|---|---|---|
 | `UserRef(namespace, id)` | 引用身份命名空间中的用户 | 不绑定运行时 Bot；同一真人在不同 namespace 中可以拥有不同 Ref | `src/nonebot_plugin_uniref/refs.py` |
 | `SceneRef(namespace, type, id)` | 引用该命名空间中的一种场景 | `type` 使用 UniRef 自有的 `SceneKind`；`id` 是该命名空间内的规范 ID；parent、guild 和 path 不默认参与相等性 | `src/nonebot_plugin_uniref/refs.py` |
-| `RefContext` | 把调用方提供的规范 ID 放入当前已验证的 User 或 Scene identity family | 只公开 `user(id)` / `scene(id)`；注入后显式调用它们产生的失败不会再转成 Handler skip | `src/nonebot_plugin_uniref/params.py`、`_platforms/context.py` |
+| `RefContext` | 注入当前事件的 Ref 上下文，并在相同 family 中构造其他 Ref | 属性提供当前 User、Scene 与直接 parent；`build_user_ref(id)` / `build_scene_ref(id)` 接受局部 ID | `src/nonebot_plugin_uniref/params.py`、`_platforms/context.py` |
 | `get_user_ref(bot, session, event=None)` | 提取当前 `session.user` 的 UserRef | 不是 operator/任意角色入口；无法证明稳定身份时抛出 `RefUnavailableError` | `src/nonebot_plugin_uniref/params.py` |
 | `get_scene_ref(bot, session, event=None)` | 提取当前 `session.scene` 的 SceneRef | 无法证明稳定身份时抛出 `RefUnavailableError` | `src/nonebot_plugin_uniref/params.py` |
+| `get_parent_scene_ref(bot, session, event=None)` | 提取当前 Scene 的直接 parent Ref | 没有 parent 时返回 `None`；不隐式退回当前 Scene | `src/nonebot_plugin_uniref/params.py` |
 | `encode_ref(ref)` | 产生稳定、可持久化的规范字符串 | 首字段是实体 kind，其余组件规范百分号编码 | `src/nonebot_plugin_uniref/codec.py` |
 | `decode_ref(value)` | 严格恢复 `UserRef` 或 `SceneRef` | 畸形输入、未知 kind 和非规范编码失败 | `src/nonebot_plugin_uniref/codec.py` |
-| `EventUserRef` / `EventSceneRef` | 在事件处理函数中注入相应 Ref | 无稳定 Ref 时跳过当前 Handler，仍暴露上下文矛盾 | `src/nonebot_plugin_uniref/params.py` |
 | `ref_to_target(ref, bot=?)` | 从可发送 Ref 派生 Alconna Target | 不查询平台或保证可达性；显式 Bot 严格约束后续选择，不支持的目标抛出 `TargetUnavailableError`（`SerializeFailed` 子类） | `src/nonebot_plugin_uniref/alconna.py` |
 
 发行包名是 `nonebot-plugin-uniref`，导入包名是 `nonebot_plugin_uniref`。
 
-## 稳定语义
+## 采用的字段规则与公开边界
 
-- `namespace` 是 ID 相等域，不只是 Adapter 名称；自托管、多租户或场景局部身份需要包含各自的最小唯一
-  authority。同一真人在不同 namespace 中可以拥有不同的 `UserRef`。
-- namespace 只保存不能从 Ref kind、`SceneRef.type` 或 `Ref.id` 推导出的相等维度；真正的对象 ID 始终位于
-  `Ref.id`。同一 Session 中的 `UserRef` 与 `SceneRef` 不要求使用相同 namespace。
+上表中的入口、Ref 字段语义、codec 格式，以及各支持平台实际生成的 namespace/id 值属于公开契约。
+`authority`、`ID family` 和“复合 ID”只用于解释 UniRef 怎样得到这两个字符串，不对应额外的公开类型；
+平台构造器、分段 parser 与内部 route 仍是实现细节。
+
+- `namespace` 选择 ID 的产品空间、稳定签发 authority 与 ID family；AppID、租户或实例只在决定 ID 解释域
+  时进入 namespace。同一真人在不同 namespace 中可以拥有不同的 `UserRef`。
+- `Ref.id` 是该 namespace 下完整、规范的实体 ID。区分当前实体所必需的父实体坐标进入复合 `id`，
+  不把具体 Chat、群或 Guild 实体伪装成 namespace；同一 Session 的 User 与 Scene 仍可属于不同 family。
 - `SceneRef.type` 是封闭的 `SceneKind`，与 Uninfo 的 `SceneType` 分属持久化模型和运行时事实；提取层显式
   转换两者，codec 只保存 `SceneKind.value` 并拒绝未知种类。
 - namespace 的语义与受支持 pattern 是公开契约，但调用方不应拆分、拼接内部组件。它不保证等于 Uninfo
@@ -35,18 +39,20 @@
   [平台支持矩阵](platform-support.md)维护；overview 只保留跨平台不变量。
 - 自动提取先以 Adapter/scope 选择来源规则，再分别判断 User 与 Scene；相同来源不会让两类实体自动同时
   获得支持。
-- `RefUnavailableError` 只表示上下文事实一致但不足以生成稳定 Ref。直接调用保留该异常；事件依赖注入将其
-  转为当前 Handler skip。Bot、Session 与 Event 互相矛盾时继续报错，不静默跳过。
+- `RefUnavailableError` 表示已有实体无法从一致上下文形成稳定 Ref。只有 `RefContext` 本身无法建立时，
+  依赖注入才跳过当前 Handler；成功注入后的属性、构造方法与 `get_*` 函数保留异常。当前 Scene 明确没有
+  parent 是正常可选关系，`parent_scene_ref` 返回 `None`；Bot、Session 与 Event 互相矛盾时继续报错。
 - 自动提取的受支持部署形态是单进程内每个 Adapter 最多一个 Bot。同 Adapter 多 Bot 引起的 Uninfo Session
   cache authority 混淆不属于兼容承诺；Bot 与 Session 的 `self_id` 不一致时统一拒绝。
-- Ref 构造分成绝对值对象、`RefContext` 和当前 Session 便利入口三层。`UserRef` / `SceneRef` 允许已知全部
-  字段的调用方直接构造；`RefContext.user(id)` / `.scene(id)` 沿用当前已验证 family，`get_*` 只读取当前
-  `session.user` 或 `session.scene`。
+- Ref 构造分成绝对值对象、`RefContext` 和显式 Session 便利函数三层。`UserRef` / `SceneRef` 允许已知全部
+  字段的调用方直接构造；`RefContext.user_ref` / `.scene_ref` 提供当前实体，`build_user_ref(id)` /
+  `build_scene_ref(id)` 利用绑定上下文生成完整 `Ref.id`；`get_*` 提供非 DI 的等价入口。
 - `RefContext` 不接收 `Uninfo.User`、Member、At segment 或任意对象，也不负责发现 operator、mention 等业务
   角色。调用方先按对象来源提取 canonical ID；UniRef 只证明它应进入当前哪个 identity namespace/family。
   裸字符串无法携带 provenance，因此传入 ID 属于该 family 是调用方责任。
-- `RefContext.scene(id)` 固定沿用当前 Scene type 与 family；不能借当前群、C2C 或频道上下文跳到另一
-  type/family。已知完整 namespace/type/id 的跨上下文目标直接构造 `SceneRef`。
+- `build_scene_ref(id)` 固定沿用当前 Scene type 与 family；不能借当前群、C2C 或频道上下文跳到另一
+  type/family。`parent_scene_ref` 只按直接 parent 自己的 Uninfo type/id 构造 Ref，不纠正上游类型；没有
+  parent 时返回 `None`。已知完整 namespace/type/id 的跨上下文目标直接构造 `SceneRef`。
 - 两个 Ref 只有所有字段相等时才相等；它们可作为字典键或业务联合主键的组成。
 - Bot 不因“当前由它观察到”而默认进入 Ref。只有平台 ID 本身是 App-local 时，稳定 AppID 才作为 identity
   authority 进入 namespace；单纯按 Bot 隔离业务数据仍由消费者显式增加业务维度。
@@ -106,8 +112,8 @@ Uninfo Session            audited raw event facts
       (namespace / domain / authority)
           /                 \
          v                   v
-current Session IDs      RefContext
-   get_* helpers      .user(id) / .scene(id)
+current Session IDs                  RefContext
+   get_* helpers       properties / build_*_ref(local_id)
           \                 /
            v               v
              UserRef / SceneRef
@@ -132,10 +138,11 @@ scope 交给运行时选择；当 identity namespace 已证明是 App-local 时�
 必须使用的 AppID。它仍不拥有 Bot 生命周期或可达性状态。
 显式 Bot 通过已验证 Adapter/产品与 `self_id` 约束 Target；同账号重连实例可以执行，其他账号不能回退。
 
-实现上，`params.py` 只保留公开 DI 参数与当前 Session 的便利入口；`_platforms/context.py` 负责通用来源
+实现上，`params.py` 只保留单一 `RefContext` DI 与显式 Session 便利入口；`_platforms/context.py` 负责通用来源
 校验、Scene type 映射和平台策略编排。需要读取原始事件、区分 ID family 或校验 App/tenant authority 的
-复杂平台放入同目录的 `<platform>.py`。每个平台返回同一种私有 identity policy；`_RefContext` 只保存当前
-来源的一份 policy。Ref→Target 则先解析为统一的私有 route，再由 `alconna.py` 构造 Target；平台 resolver
+复杂平台放入同目录的 `<platform>.py`。它们通过私有 identity policy 或窄的 Scene identity resolver 提供
+规则；`_RefContext` 只保存当前来源对应的一份规则。Ref→Target 则先解析为统一的私有 route，再由
+`alconna.py` 构造 Target；平台 resolver
 使用静态列表，不提供 Provider、Protocol、动态 Registry 或第三方注册 API。
 
 这里按持久化身份平台而不是 NoneBot Adapter 分文件：OneBot V11 与 Milky 可以共同产生 `QQClient` Ref，
@@ -186,6 +193,8 @@ Scene 事实，不从 raw Event 修正 type、ID 或 parent。`ref_to_target()` 
 - [ADR-0007：用 RefContext 承载上下文限定的 ID 构造](../adr/0007-bind-id-construction-to-ref-context.md)
 - [ADR-0008：自动提取只承诺每个 Adapter 单 Bot](../adr/0008-limit-automatic-extraction-to-one-bot-per-adapter.md)
 - [ADR-0009：将 Alconna 设为核心依赖](../adr/0009-make-alconna-a-core-dependency.md)
+- [ADR-0010：以稳定 namespace 配合完整规范 ID](../adr/0010-use-stable-namespaces-and-complete-entity-ids.md)
+- [ADR-0011：以单一 RefContext 注入事件引用上下文](../adr/0011-use-a-single-ref-context-dependency.md)
 
 平台字段、namespace 取值与 Target 支持以[平台支持矩阵](platform-support.md)为准；Uninfo path 与持久化
 Scene identity 的关系见[场景身份边界](scene-path-and-durable-identity.md)。

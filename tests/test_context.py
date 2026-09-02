@@ -17,6 +17,7 @@ from nonebot_plugin_uniref import (
     SceneKind,
     SceneRef,
     UserRef,
+    get_parent_scene_ref,
     get_scene_ref,
     get_user_ref,
 )
@@ -43,6 +44,7 @@ def _session(
     scene_id: str = "456",
     scene_type: SceneType = SceneType.GROUP,
     parent_scene_id: str | None = None,
+    parent_scene_type: SceneType = SceneType.GUILD,
 ) -> Session:
     return Session(
         self_id=self_id,
@@ -53,7 +55,7 @@ def _session(
             id=scene_id,
             type=scene_type,
             parent=(
-                Scene(id=parent_scene_id, type=SceneType.GUILD)
+                Scene(id=parent_scene_id, type=parent_scene_type)
                 if parent_scene_id is not None
                 else None
             ),
@@ -70,15 +72,51 @@ def test_plain_context_builds_current_and_explicit_refs() -> None:
         namespace="QQClient", type=SceneKind.GROUP, id="456"
     )
     refs = _get_ref_context(bot, session)
-    assert refs.user("789") == UserRef(
+    assert refs.user_ref == get_user_ref(bot, session)
+    assert refs.scene_ref == get_scene_ref(bot, session)
+    assert refs.build_user_ref("789") == UserRef(
         namespace="QQClient",
         id="789",
     )
-    assert refs.scene("987") == SceneRef(
+    assert refs.build_scene_ref("987") == SceneRef(
         namespace="QQClient",
         type=SceneKind.GROUP,
         id="987",
     )
+
+
+def test_ref_context_returns_none_for_missing_parent_scene() -> None:
+    bot = _bot("bot-1")
+    session = _session()
+    refs = _get_ref_context(bot, session)
+
+    assert refs.parent_scene_ref is None
+    assert get_parent_scene_ref(bot, session) is None
+
+
+@pytest.mark.parametrize(
+    ("parent_id", "parent_type", "error", "message"),
+    [
+        ("789", 999, RefUnavailableError, "unsupported Uninfo scene type"),
+        ("not-an-id", SceneType.GUILD, ValueError, "canonical decimal integer"),
+    ],
+)
+def test_parent_scene_ref_rejects_unrepresentable_existing_parent(
+    parent_id: str,
+    parent_type: SceneType,
+    error: type[Exception],
+    message: str,
+) -> None:
+    refs = _get_ref_context(
+        _bot("bot-1"),
+        _session(
+            parent_scene_id=parent_id,
+            parent_scene_type=parent_type,
+        ),
+    )
+
+    with pytest.raises(error, match=message):
+        _ = refs.parent_scene_ref
 
 
 def test_ref_context_validates_required_ids_and_current_scene_type() -> None:
@@ -87,11 +125,13 @@ def test_ref_context_validates_required_ids_and_current_scene_type() -> None:
     refs = _get_ref_context(bot, session)
 
     with pytest.raises(ValueError, match="must not be empty"):
-        refs.user("")
+        refs.build_user_ref("")
     with pytest.raises(ValueError, match="must not be empty"):
-        refs.scene("")
+        refs.build_scene_ref("")
     with pytest.raises(RefUnavailableError, match="unsupported Uninfo scene type"):
-        _get_ref_context(bot, _session(scene_type=999)).scene("scene")  # type: ignore[arg-type]
+        _get_ref_context(bot, _session(scene_type=999)).build_scene_ref(  # type: ignore[arg-type]
+            "scene"
+        )
 
 
 @pytest.mark.parametrize(
@@ -112,9 +152,9 @@ def test_ref_context_rejects_invalid_known_platform_ids(
     )
 
     with pytest.raises(ValueError, match="canonical decimal integer"):
-        refs.user("not-an-id")
+        refs.build_user_ref("not-an-id")
     with pytest.raises(ValueError, match="canonical decimal integer"):
-        refs.scene("123:456")
+        refs.build_scene_ref("123:456")
 
 
 def test_same_entity_observed_by_two_bots_has_same_ref() -> None:

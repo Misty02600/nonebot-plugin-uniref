@@ -105,11 +105,11 @@ def test_feishu_group_event_uses_app_local_open_id_and_app_independent_chat_id()
     assert get_scene_ref(bot, session) == scene_ref
 
     context = _get_ref_context(bot, session, event)
-    assert context.user("ou_mentioned") == UserRef(
+    assert context.build_user_ref("ou_mentioned") == UserRef(
         namespace="Feishu:cli_app_1",
         id="ou_mentioned",
     )
-    assert context.scene("oc_other") == SceneRef(
+    assert context.build_scene_ref("oc_other") == SceneRef(
         namespace="Feishu",
         type=SceneKind.GROUP,
         id="oc_other",

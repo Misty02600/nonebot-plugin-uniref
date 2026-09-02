@@ -12,10 +12,10 @@ from nonebot_plugin_uniref import (
     ref_to_target,
 )
 
-_C2C_USER_NAMESPACE = "QQAPI:c2c:app:1"
+_C2C_USER_NAMESPACE = "QQAPI:app:1:c2c"
 _SCENE_NAMESPACE = "QQAPI:app:1"
-_MEMBER_NAMESPACE = "QQAPI:group:app-1:group-1"
-_GUILD_USER_NAMESPACE = "QQAPI:guild:app:1:guild-1"
+_MEMBER_NAMESPACE = "QQAPI:app-1:group"
+_GUILD_USER_NAMESPACE = "QQAPI:app:1:guild"
 
 
 def _bot(self_id: str, adapter_name: str, *, platform: str | None = None) -> Any:
@@ -27,24 +27,33 @@ def _bot(self_id: str, adapter_name: str, *, platform: str | None = None) -> Any
 
 
 @pytest.mark.parametrize(
-    ("ref", "channel", "private", "parent_id"),
+    ("ref", "target_id", "channel", "private", "parent_id"),
     [
-        (UserRef(_C2C_USER_NAMESPACE, "user-1"), False, True, ""),
-        (UserRef(_GUILD_USER_NAMESPACE, "user-1"), True, True, "guild-1"),
+        (UserRef(_C2C_USER_NAMESPACE, "user-1"), "user-1", False, True, ""),
+        (
+            UserRef(_GUILD_USER_NAMESPACE, "guild-1:user-1"),
+            "user-1",
+            True,
+            True,
+            "guild-1",
+        ),
         (
             SceneRef(_SCENE_NAMESPACE, SceneKind.PRIVATE, "user-1"),
+            "user-1",
             False,
             True,
             "",
         ),
         (
             SceneRef(_SCENE_NAMESPACE, SceneKind.GROUP, "group-1"),
+            "group-1",
             False,
             False,
             "",
         ),
         (
             SceneRef(_SCENE_NAMESPACE, SceneKind.CHANNEL_TEXT, "channel-1"),
+            "channel-1",
             True,
             False,
             "",
@@ -53,13 +62,14 @@ def _bot(self_id: str, adapter_name: str, *, platform: str | None = None) -> Any
 )
 def test_qqapi_ref_builds_app_bound_target(
     ref: UserRef | SceneRef,
+    target_id: str,
     channel: bool,
     private: bool,
     parent_id: str,
 ) -> None:
     target = ref_to_target(ref)
 
-    assert target.id == ref.id
+    assert target.id == target_id
     assert target.channel is channel
     assert target.private is private
     assert target.parent_id == parent_id
@@ -70,7 +80,7 @@ def test_qqapi_ref_builds_app_bound_target(
 
 def test_qqapi_group_member_is_persistable_but_not_routable() -> None:
     with pytest.raises(TargetUnavailableError, match="cannot be converted"):
-        ref_to_target(UserRef(_MEMBER_NAMESPACE, "member-openid"))
+        ref_to_target(UserRef(_MEMBER_NAMESPACE, "group-1:member-openid"))
 
 
 def test_qqapi_explicit_bot_is_validated_without_self_id_fast_path() -> None:
@@ -122,10 +132,16 @@ def test_qqapi_target_selector_requires_qq_adapter_and_app(
         UserRef("QQAPI", "user-1"),
         UserRef("QQAPI:unknown:app-1", "user-1"),
         UserRef("QQAPI:c2c:", "user-1"),
-        UserRef("QQAPI:app-1:c2c", "member-openid"),
+        UserRef("QQAPI:c2c:app-1", "user-1"),
         UserRef("QQAPI:group:app-1", "user-1"),
         UserRef("QQAPI:guild:app-1", "user-1"),
-        UserRef("QQAPI:guild:app-1:", "user-1"),
+        UserRef("QQAPI:guild:", "guild-1:user-1"),
+        UserRef("QQAPI::c2c", "user-1"),
+        UserRef("QQAPI:app-1:group", "user-1"),
+        UserRef("QQAPI:app-1:guild", "user-1"),
+        UserRef("QQAPI::guild", "guild-1:user-1"),
+        UserRef("QQAPI:app-1:guild", ":user-1"),
+        UserRef("QQAPI:app-1:guild", "guild-1:"),
         SceneRef("QQAPI", SceneKind.PRIVATE, "user-1"),
         SceneRef("QQAPI:", SceneKind.GROUP, "group-1"),
         SceneRef(_SCENE_NAMESPACE, SceneKind.CHANNEL_VOICE, "channel-1"),

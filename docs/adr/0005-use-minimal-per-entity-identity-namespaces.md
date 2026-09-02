@@ -49,5 +49,8 @@ User 和 Scene 还可能来自不同 ID family：例如 QQ 群成员按 App 与�
 
 - 部分替代 [ADR-0001](0001-adopt-minimal-entity-ref-protocol.md) 中公开字段名 `scope` 的决定；最小值对象、
   后端中立和 Bot 不默认参与相等性的原则不变。
-- 扩展 [ADR-0002](0002-generate-persistent-identity-from-uninfo-facts.md) 与
+- 部分替代 [ADR-0002](0002-generate-persistent-identity-from-uninfo-facts.md) 把 parent-local authority
+  编入完整 Scene ID 的具体做法；扩展
   [ADR-0003](0003-only-extract-from-verified-uninfo-sources.md)：持久化适配按实体运行，并继续默认拒绝未验证来源。
+- [ADR-0010](0010-use-stable-namespaces-and-complete-entity-ids.md) 后续替代了本文第 3 项中把具体父实体
+  authority 放入 namespace 的字段放置规则；其余 per-entity namespace 与来源验证原则继续有效。

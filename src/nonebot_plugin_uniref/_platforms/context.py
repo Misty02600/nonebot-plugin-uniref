@@ -143,30 +143,62 @@ def _resolve_scene_type(scene_type: SceneType) -> tuple[SceneType, SceneKind]:
 
 @dataclass(frozen=True, slots=True)
 class _RefContext:
-    """把已知 ID 限定到当前已验证的身份 namespace。"""
+    """提供当前事件的 Ref，并规范化同一身份 family 中的局部 ID。"""
 
     _source: _IdentitySourceRule
     _session: Session
     _policy: _IdentityPolicy | None
 
-    def user(self, user_id: str) -> UserRef:
+    @property
+    def user_ref(self) -> UserRef:
+        """当前 Uninfo Session 主用户的 Ref。"""
+        return self.build_user_ref(self._session.user.id)
+
+    @property
+    def scene_ref(self) -> SceneRef:
+        """当前 Uninfo Session 场景的 Ref。"""
+        return self.build_scene_ref(self._session.scene.id)
+
+    @property
+    def parent_scene_ref(self) -> SceneRef | None:
+        """当前场景直接 parent 的 Ref。
+
+        Returns:
+            当前场景的直接 parent Ref；没有 parent 时返回 ``None``。
+
+        Raises:
+            RefUnavailableError: parent 存在，但当前上下文或其类型不足以形成稳定 Ref。
+            ValueError: 当前场景或 parent 的身份字段无效。
+            TypeError: 当前场景或 parent 的身份字段类型无效。
+        """
+        parent = self._session.scene.parent
+        if parent is None:
+            return None
+
+        current = self.scene_ref
+        _, parent_type = _resolve_scene_type(parent.type)
+        ref = SceneRef(namespace=current.namespace, type=parent_type, id=parent.id)
+        _validate_known_ref_id(ref)
+        return ref
+
+    def build_user_ref(self, user_id: str) -> UserRef:
         """在当前用户 ID family 中构造 Ref。
 
-        本方法验证 ``user_id`` 符合当前已知 family 的本地格式；调用方仍负责
-        保证它确实来自该 family，且不验证对应实体是否存在。
+        平台规则可以把 ``user_id`` 与当前场景坐标组合成完整规范 ID。调用方仍
+        负责保证它确实来自当前 family；本方法不验证对应实体是否存在。
         """
         if self._policy is None:
             namespace = self._source.namespace
         else:
             scene_type, _ = _resolve_scene_type(self._session.scene.type)
-            namespace = self._policy.user_namespace(scene_type)
+            namespace, user_id = self._policy.user_identity(scene_type, user_id)
 
         ref = UserRef(namespace=namespace, id=user_id)
         _validate_known_ref_id(ref)
         return ref
 
-    def scene(self, scene_id: str) -> SceneRef:
-        """在当前场景 ID family 与类型中构造 Ref。"""
+    def build_scene_ref(self, scene_id: str) -> SceneRef:
+        """在当前场景 ID family 与类型中构造完整规范 ID。"""
         scene_type, ref_scene_type = _resolve_scene_type(self._session.scene.type)
         if self._source.scene_identity_resolver is not None:
             namespace, scene_id = self._source.scene_identity_resolver(
@@ -175,7 +207,7 @@ class _RefContext:
                 scene_id,
             )
         elif self._policy is not None:
-            namespace = self._policy.scene_namespace(scene_type)
+            namespace, scene_id = self._policy.scene_identity(scene_type, scene_id)
         else:
             namespace = self._source.namespace
 

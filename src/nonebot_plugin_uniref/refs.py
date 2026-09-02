@@ -28,7 +28,7 @@ class UserRef:
 
     Attributes:
         namespace: 用户 ID 所属的身份命名空间。
-        id: 用户在该范围内的 ID。
+        id: 用户在该命名空间内的完整规范 ID。
     """
 
     namespace: str

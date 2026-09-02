@@ -16,6 +16,7 @@ from nonebot_plugin_uniref import (
     get_scene_ref,
     get_user_ref,
 )
+from nonebot_plugin_uniref._platforms.context import _get_ref_context
 
 
 def _bot(self_id: str = "999") -> Any:
@@ -126,4 +127,12 @@ def test_discord_channel_ref_does_not_depend_on_guild_parent() -> None:
             type=SceneKind.CHANNEL_TEXT,
             id="200",
         )
+    )
+
+    event = _message_event(GuildMessageCreateEvent, guild_id="400")
+    session = _fetch_session(bot, event)
+    assert _get_ref_context(bot, session, event).parent_scene_ref == SceneRef(
+        namespace="Discord",
+        type=SceneKind.GUILD,
+        id="400",
     )
