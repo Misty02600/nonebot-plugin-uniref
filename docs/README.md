@@ -9,5 +9,4 @@
 | Adapter、namespace、事件提取与 Target 支持 | [平台支持矩阵](architecture/platform-support.md) |
 | 为什么 Uninfo `scene_path` 不能直接作为持久化 SceneRef | [场景身份边界](architecture/scene-path-and-durable-identity.md) |
 | 当前仍约束设计的正式决定 | [ADR 索引](adr/README.md) |
-
-当前没有仓库级实施计划。
+| 后续可能从 Ref 查询当前 Uninfo 资料 | [PLAN-0003](plans/todo/0003-query-uninfo-entities-from-refs.md) |

@@ -96,16 +96,16 @@ target = ref_to_target(ref, bot=bot)
 
 ## 支持的 Adapter
 
-`{...}` 表示决定 ID 相等范围的平台值；`id=` 后才是实际的 `Ref.id`。Scene 类型已经由 `SceneRef.type`
-保存，所以 namespace 不再重复 `private`、`group` 或 `channel`。
+`{...}` 表示决定 ID 有效范围的平台值；`id=` 后是被引用实体自身的 `Ref.id`。namespace 表达平台空间、
+签发方、ID family，以及无法由其他字段表达的必要局部作用域。
 
 | 已验证 Adapter / 场景 | UserRef：namespace；ID                                        | SceneRef：namespace；type；ID                                                          |
 | --------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | OneBot V11、Milky     | `QQClient`；id=QQ 号                                          | `QQClient`；`private`：QQ 号；`group`：群号                                            |
-| Telegram              | `Telegram`；id=User ID                                        | `Telegram`；`private`、`group`：id=Chat ID；`channel_text`：id=`{Chat ID}:{Thread ID}` |
+| Telegram              | `Telegram`；id=User ID                                        | `private`、`group`：`Telegram`；id=Chat ID；`channel_text`：`Telegram:{Chat ID}`；id=Thread ID |
 | Discord               | `Discord`；id=User Snowflake                                  | `Discord`；`private`、`guild`、Channel；id=Snowflake                                   |
 | QQ C2C                | `QQAPI:{QQ AppID}:c2c`；id=`user_openid`                      | `QQAPI:{QQ AppID}`；`private`；id=`user_openid`                                        |
-| QQ 群聊               | `QQAPI:{QQ AppID}:group`；id=`{group_openid}:{member_openid}` | `QQAPI:{QQ AppID}`；`group`；id=`group_openid`                                         |
-| QQ 公开文字子频道     | `QQAPI:{QQ AppID}:guild`；id=`{guild_id}:{author.id}`         | `QQAPI:{QQ AppID}`；`channel_text`；id=`channel_id`                                    |
+| QQ 群聊               | `QQAPI:{QQ AppID}:group:{group_openid}`；id=`member_openid`   | `QQAPI:{QQ AppID}`；`group`；id=`group_openid`                                         |
+| QQ 公开文字子频道     | `QQAPI:{QQ AppID}:guild:{guild_id}`；id=频道用户 ID           | `QQAPI:{QQ AppID}`；`channel_text`；id=`channel_id`                                    |
 | 飞书私聊              | `Feishu:{Feishu AppID}`；id=`open_id`                         | 同 namespace；`private`；id=`open_id`                                                  |
 | 飞书群聊              | `Feishu:{Feishu AppID}`；id=`open_id`                         | `Feishu`；`group`；id=`chat_id`                                                        |

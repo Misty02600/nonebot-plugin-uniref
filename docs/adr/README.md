@@ -12,7 +12,7 @@
 - [ADR-0007：用 RefContext 承载上下文限定的 ID 构造](0007-bind-id-construction-to-ref-context.md) — operator、At 等已知 ID 的统一入口
 - [ADR-0008：自动提取只承诺每个 Adapter 单 Bot](0008-limit-automatic-extraction-to-one-bot-per-adapter.md) — 运行时部署前提
 - [ADR-0009：将 Alconna 设为核心依赖](0009-make-alconna-a-core-dependency.md) — 默认安装契约；部分替代 ADR-0004 的可选依赖条款
-- [ADR-0010：以稳定 namespace 配合完整规范 ID](0010-use-stable-namespaces-and-complete-entity-ids.md) — authority/family 与复合 ID 的字段边界
 - [ADR-0011：以单一 RefContext 注入事件引用上下文](0011-use-a-single-ref-context-dependency.md) — 当前 Ref 属性、显式 ID 构造与失败时机
+- [ADR-0012：将局部 ID 的有效范围放入 namespace](0012-put-local-id-scope-in-namespace.md) — 单值 ID 与局部作用域的字段边界
 
 Uninfo fork 与旧原型只作为调查来源；没有被当前 ADR 或 architecture 明确采纳的部分，不构成 UniRef 契约。

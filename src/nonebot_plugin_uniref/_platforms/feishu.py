@@ -232,24 +232,22 @@ def _build_feishu_identity_policy(
     event_facts = _resolve_feishu_event_facts(event)
     app_id = bot.self_id
 
-    def user_identity(scene_type: SceneType, user_id: str) -> tuple[str, str]:
-        namespace = _resolve_feishu_user_namespace(
+    def user_namespace(scene_type: SceneType) -> str:
+        return _resolve_feishu_user_namespace(
             app_id,
             session,
             event,
             event_facts,
             scene_type,
         )
-        return namespace, user_id
 
-    def scene_identity(scene_type: SceneType, scene_id: str) -> tuple[str, str]:
-        namespace = _resolve_feishu_scene_namespace(
+    def scene_namespace(scene_type: SceneType) -> str:
+        return _resolve_feishu_scene_namespace(
             app_id,
             session,
             event,
             event_facts,
             scene_type,
         )
-        return namespace, scene_id
 
-    return _IdentityPolicy(user_identity, scene_identity)
+    return _IdentityPolicy(user_namespace, scene_namespace)

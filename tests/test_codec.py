@@ -14,11 +14,25 @@ from nonebot_plugin_uniref import (
     [
         (
             UserRef(
-                namespace="QQAPI:应用:一/%:c2c",
+                namespace="命名空间:一/%",
                 id="user/openid:一",
             ),
-            "user:QQAPI%3A%E5%BA%94%E7%94%A8%3A%E4%B8%80%2F%25%3Ac2c:"
+            "user:%E5%91%BD%E5%90%8D%E7%A9%BA%E9%97%B4%3A%E4%B8%80%2F%25:"
             "user%2Fopenid%3A%E4%B8%80",
+        ),
+        (
+            UserRef(
+                namespace="QQAPI:app-1:group:group-openid",
+                id="member-openid",
+            ),
+            "user:QQAPI%3Aapp-1%3Agroup%3Agroup-openid:member-openid",
+        ),
+        (
+            UserRef(
+                namespace="QQAPI:app-1:guild:guild-1",
+                id="guild-user-1",
+            ),
+            "user:QQAPI%3Aapp-1%3Aguild%3Aguild-1:guild-user-1",
         ),
         (
             SceneRef(
@@ -30,19 +44,19 @@ from nonebot_plugin_uniref import (
         ),
         (
             SceneRef(
-                namespace="Telegram",
+                namespace="Telegram:-1001234567890",
                 type=SceneKind.CHANNEL_TEXT,
-                id="-1001234567890:7",
+                id="7",
             ),
-            "scene:Telegram:channel_text:-1001234567890%3A7",
+            "scene:Telegram%3A-1001234567890:channel_text:7",
         ),
         (
             SceneRef(
-                namespace="Telegram",
+                namespace="Telegram:123",
                 type=SceneKind.CHANNEL_TEXT,
-                id="123:7",
+                id="7",
             ),
-            "scene:Telegram:channel_text:123%3A7",
+            "scene:Telegram%3A123:channel_text:7",
         ),
     ],
 )

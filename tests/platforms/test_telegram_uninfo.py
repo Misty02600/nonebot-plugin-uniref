@@ -98,7 +98,7 @@ def test_telegram_group_or_general_message_produces_chat_and_user_refs() -> None
     "event_type",
     [ForumTopicMessageEvent, ForumTopicEditedMessageEvent],
 )
-def test_telegram_forum_topic_uses_a_complete_topic_id(
+def test_telegram_forum_topic_uses_chat_scoped_thread_id(
     event_type: type[Any],
 ) -> None:
     bot = _bot()
@@ -110,15 +110,15 @@ def test_telegram_forum_topic_uses_a_complete_topic_id(
     assert session.scene.parent is not None
     assert session.scene.parent.id == str(_SUPERGROUP_ID)
     assert get_scene_ref(bot, session, event) == SceneRef(
-        "Telegram",
+        f"Telegram:{_SUPERGROUP_ID}",
         SceneKind.CHANNEL_TEXT,
-        f"{_SUPERGROUP_ID}:7",
+        "7",
     )
     refs = _get_ref_context(bot, session, event)
     assert refs.build_scene_ref("8") == SceneRef(
-        "Telegram",
+        f"Telegram:{_SUPERGROUP_ID}",
         SceneKind.CHANNEL_TEXT,
-        f"{_SUPERGROUP_ID}:8",
+        "8",
     )
     assert refs.parent_scene_ref == SceneRef(
         "Telegram",
@@ -139,9 +139,9 @@ def test_telegram_topic_identity_includes_its_chat() -> None:
     first = get_scene_ref(bot, _fetch_session(bot, first_event), first_event)
     second = get_scene_ref(bot, _fetch_session(bot, second_event), second_event)
 
-    assert first.namespace == second.namespace == "Telegram"
-    assert first.id == f"{_SUPERGROUP_ID}:7"
-    assert second.id == f"{_SUPERGROUP_ID - 1}:7"
+    assert first.namespace == f"Telegram:{_SUPERGROUP_ID}"
+    assert second.namespace == f"Telegram:{_SUPERGROUP_ID - 1}"
+    assert first.id == second.id == "7"
     assert first != second
 
 

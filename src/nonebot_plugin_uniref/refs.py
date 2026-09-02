@@ -28,7 +28,7 @@ class UserRef:
 
     Attributes:
         namespace: 用户 ID 所属的身份命名空间。
-        id: 用户在该命名空间内的完整规范 ID。
+        id: 用户在该命名空间内的单个规范 ID。
     """
 
     namespace: str
@@ -46,7 +46,7 @@ class SceneRef:
     Attributes:
         namespace: 场景 ID 所属的身份命名空间。
         type: UniRef 定义的场景种类。
-        id: 场景在该命名空间内的完整规范 ID。
+        id: 场景在该命名空间内的单个规范 ID。
     """
 
     namespace: str

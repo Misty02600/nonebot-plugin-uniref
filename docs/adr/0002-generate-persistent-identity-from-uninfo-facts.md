@@ -69,6 +69,8 @@ v0.1 尚未为 Telegram topic 定义持久化组合格式，因此 `get_scene_re
 - [ADR-0001：v0.1 采用最小实体 Ref 协议](0001-adopt-minimal-entity-ref-protocol.md)
 - [ADR-0005：以 namespace 表达按实体解析的最小相等域](0005-use-minimal-per-entity-identity-namespaces.md)部分替代了
   本文的 per-entity namespace 规则；[ADR-0010](0010-use-stable-namespaces-and-complete-entity-ids.md)
-  后续采用了本文把 parent-local 坐标编入完整 Scene ID 的方向。证据不足时拒绝生成 Ref 的原则保持有效。
+  曾采用本文把 parent-local 坐标编入完整 Scene ID 的方向，随后由
+  [ADR-0012](0012-put-local-id-scope-in-namespace.md)改为用 namespace 表达局部 ID 的有效范围。证据不足时
+  拒绝生成 Ref 的原则保持有效。
 - [项目边界与公开契约](../architecture/overview.md)
 - [Uninfo `scene_path` 与可持久化场景身份的边界](../architecture/scene-path-and-durable-identity.md)

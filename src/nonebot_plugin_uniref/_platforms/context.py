@@ -12,7 +12,7 @@ from .feishu import _build_feishu_identity_policy
 from .qqapi import _build_qqapi_identity_policy
 from .telegram import (
     _TELEGRAM_NAMESPACE,
-    _resolve_telegram_scene_identity,
+    _resolve_telegram_scene_namespace,
 )
 
 _SCENE_KINDS = {
@@ -32,9 +32,7 @@ class _IdentitySourceRule:
     policy_factory: Callable[[Bot, Session, Event | None], _IdentityPolicy] | None = (
         None
     )
-    scene_identity_resolver: (
-        Callable[[Session, SceneType, str], tuple[str, str]] | None
-    ) = None
+    scene_namespace_resolver: Callable[[Session, SceneType], str] | None = None
 
 
 # Adapter 只证明输入来源；namespace 才定义持久化身份的相等域。
@@ -50,7 +48,7 @@ _VERIFIED_IDENTITY_SOURCES = {
     ("Telegram", _TELEGRAM_NAMESPACE): _IdentitySourceRule(
         _TELEGRAM_NAMESPACE,
         "nonebot.adapters.telegram",
-        scene_identity_resolver=_resolve_telegram_scene_identity,
+        scene_namespace_resolver=_resolve_telegram_scene_namespace,
     ),
     ("Discord", "Discord"): _IdentitySourceRule(
         "Discord",
@@ -175,39 +173,46 @@ class _RefContext:
         if parent is None:
             return None
 
-        current = self.scene_ref
-        _, parent_type = _resolve_scene_type(parent.type)
-        ref = SceneRef(namespace=current.namespace, type=parent_type, id=parent.id)
+        parent_scene_type, parent_type = _resolve_scene_type(parent.type)
+        if self._source.scene_namespace_resolver is None:
+            current = self.scene_ref
+            namespace, parent_id = current.namespace, parent.id
+        else:
+            namespace = self._source.scene_namespace_resolver(
+                self._session,
+                parent_scene_type,
+            )
+            parent_id = parent.id
+        ref = SceneRef(namespace=namespace, type=parent_type, id=parent_id)
         _validate_known_ref_id(ref)
         return ref
 
     def build_user_ref(self, user_id: str) -> UserRef:
         """在当前用户 ID family 中构造 Ref。
 
-        平台规则可以把 ``user_id`` 与当前场景坐标组合成完整规范 ID。调用方仍
-        负责保证它确实来自当前 family；本方法不验证对应实体是否存在。
+        平台规则会把 ``user_id`` 放入当前 ID 的有效范围。调用方仍负责保证它
+        确实来自当前 family；本方法不验证对应实体是否存在。
         """
         if self._policy is None:
             namespace = self._source.namespace
         else:
             scene_type, _ = _resolve_scene_type(self._session.scene.type)
-            namespace, user_id = self._policy.user_identity(scene_type, user_id)
+            namespace = self._policy.user_namespace(scene_type)
 
         ref = UserRef(namespace=namespace, id=user_id)
         _validate_known_ref_id(ref)
         return ref
 
     def build_scene_ref(self, scene_id: str) -> SceneRef:
-        """在当前场景 ID family 与类型中构造完整规范 ID。"""
+        """在当前场景 ID family 与类型中构造 Ref。"""
         scene_type, ref_scene_type = _resolve_scene_type(self._session.scene.type)
-        if self._source.scene_identity_resolver is not None:
-            namespace, scene_id = self._source.scene_identity_resolver(
+        if self._source.scene_namespace_resolver is not None:
+            namespace = self._source.scene_namespace_resolver(
                 self._session,
                 scene_type,
-                scene_id,
             )
         elif self._policy is not None:
-            namespace, scene_id = self._policy.scene_identity(scene_type, scene_id)
+            namespace = self._policy.scene_namespace(scene_type)
         else:
             namespace = self._source.namespace
 

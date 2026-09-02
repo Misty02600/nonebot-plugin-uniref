@@ -73,4 +73,4 @@
 
 - [项目边界与公开契约](../architecture/overview.md)
 - [平台支持矩阵](../architecture/platform-support.md)
-- [ADR-0010：以稳定 namespace 配合完整规范 ID](0010-use-stable-namespaces-and-complete-entity-ids.md)
+- [ADR-0012：将局部 ID 的有效范围放入 namespace](0012-put-local-id-scope-in-namespace.md)

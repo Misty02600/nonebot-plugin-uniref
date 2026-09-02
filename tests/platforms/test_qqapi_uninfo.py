@@ -183,8 +183,8 @@ def test_qq_group_real_event_produces_group_local_member_and_scene_refs(
     session = _fetch_session(bot, event)
 
     expected_user = UserRef(
-        namespace="QQAPI:app-1:group",
-        id="group-openid:member-openid",
+        namespace="QQAPI:app-1:group:group-openid",
+        id="member-openid",
     )
     expected_scene = SceneRef(
         namespace="QQAPI:app-1",
@@ -208,14 +208,14 @@ def test_qq_channel_message_produces_guild_user_and_app_scene_refs(
     assert session.scene.parent is not None
     assert session.scene.parent.id == "guild-1"
     assert get_user_ref(bot, session, event) == UserRef(
-        namespace="QQAPI:app-1:guild",
-        id="guild-1:guild-user-1",
+        namespace="QQAPI:app-1:guild:guild-1",
+        id="guild-user-1",
     )
     assert _get_ref_context(bot, session, event).build_user_ref(
         "mentioned-user"
     ) == UserRef(
-        namespace="QQAPI:app-1:guild",
-        id="guild-1:mentioned-user",
+        namespace="QQAPI:app-1:guild:guild-1",
+        id="mentioned-user",
     )
     assert _get_ref_context(bot, session, event).parent_scene_ref == SceneRef(
         namespace="QQAPI:app-1",
@@ -418,13 +418,13 @@ def test_qq_interaction_real_event_uses_same_verified_domains(
         )
     elif chat_type == 1:
         assert get_user_ref(bot, session, event) == UserRef(
-            namespace="QQAPI:app-1:group",
-            id="group-openid:member-openid",
+            namespace="QQAPI:app-1:group:group-openid",
+            id="member-openid",
         )
     else:
         assert get_user_ref(bot, session, event) == UserRef(
-            namespace="QQAPI:app-1:guild",
-            id="guild-1:guild-user-1",
+            namespace="QQAPI:app-1:guild:guild-1",
+            id="guild-user-1",
         )
 
 

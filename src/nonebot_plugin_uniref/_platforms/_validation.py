@@ -1,6 +1,9 @@
 from ..refs import SceneKind, SceneRef, UserRef
 from ._types import _parse_canonical_integer
-from .telegram import _parse_telegram_topic_id
+from .telegram import (
+    _parse_telegram_thread_id,
+    _parse_telegram_topic_namespace,
+)
 
 
 def _validate_known_ref_id(ref: UserRef | SceneRef) -> None:
@@ -10,10 +13,16 @@ def _validate_known_ref_id(ref: UserRef | SceneRef) -> None:
         _parse_canonical_integer(ref.id, name, positive=True)
         return
 
-    if ref.namespace != "Telegram":
+    if ref.namespace.startswith("Telegram:"):
+        if not isinstance(ref, SceneRef) or ref.type is not SceneKind.CHANNEL_TEXT:
+            raise ValueError(
+                "Telegram topic namespace requires a channel_text SceneRef"
+            )
+        _parse_telegram_topic_namespace(ref.namespace)
+        _parse_telegram_thread_id(ref.id)
         return
-    if isinstance(ref, SceneRef) and ref.type is SceneKind.CHANNEL_TEXT:
-        _parse_telegram_topic_id(ref.id)
+
+    if ref.namespace != "Telegram":
         return
 
     if isinstance(ref, UserRef) or ref.type is SceneKind.PRIVATE:

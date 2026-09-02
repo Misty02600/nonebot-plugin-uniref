@@ -6,7 +6,7 @@ from nonebot_plugin_uninfo import SceneType, Session
 
 from ..exceptions import RefUnavailableError
 from ..refs import SceneKind, SceneRef, UserRef
-from ._types import _parse_canonical_integer, _TargetRoute, _validate_value
+from ._types import _parse_canonical_integer, _TargetRoute
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -17,25 +17,23 @@ if TYPE_CHECKING:
 _TELEGRAM_NAMESPACE = "Telegram"
 
 
-def _build_telegram_topic_id(chat_id: str, thread_id: str) -> str:
+def _build_telegram_topic_namespace(chat_id: str) -> str:
     chat = _parse_canonical_integer(chat_id, "Telegram topic chat_id", positive=False)
-    thread = _parse_telegram_thread_id(thread_id)
-    return f"{chat}:{thread}"
+    return f"{_TELEGRAM_NAMESPACE}:{chat}"
 
 
-def _parse_telegram_topic_id(value: str) -> tuple[str, int]:
-    value = _validate_value(value, "Telegram topic SceneRef id")
-    chat_id, separator, thread_id = value.partition(":")
-    if not separator or ":" in thread_id:
+def _parse_telegram_topic_namespace(value: str) -> str:
+    prefix = f"{_TELEGRAM_NAMESPACE}:"
+    if not value.startswith(prefix):
         raise ValueError(
-            "Telegram topic SceneRef id must be '<chat_id>:<message_thread_id>'"
+            "Telegram topic SceneRef namespace must be 'Telegram:<chat_id>'"
         )
     chat = _parse_canonical_integer(
-        chat_id,
+        value.removeprefix(prefix),
         "Telegram topic chat_id",
         positive=False,
     )
-    return str(chat), _parse_telegram_thread_id(thread_id)
+    return str(chat)
 
 
 def _parse_telegram_thread_id(value: str) -> int:
@@ -46,20 +44,19 @@ def _parse_telegram_thread_id(value: str) -> int:
     )
 
 
-def _resolve_telegram_scene_identity(
+def _resolve_telegram_scene_namespace(
     session: Session,
     scene_type: SceneType,
-    scene_id: str,
-) -> tuple[str, str]:
+) -> str:
     if scene_type != SceneType.CHANNEL_TEXT:
-        return _TELEGRAM_NAMESPACE, scene_id
+        return _TELEGRAM_NAMESPACE
 
     parent = session.scene.parent
     if parent is None or parent.type != SceneType.GUILD or parent.parent is not None:
         raise RefUnavailableError(
             "Telegram topic identity requires a direct parent chat"
         )
-    return _TELEGRAM_NAMESPACE, _build_telegram_topic_id(parent.id, scene_id)
+    return _build_telegram_topic_namespace(parent.id)
 
 
 def _telegram_selector(
@@ -79,12 +76,16 @@ def _resolve_telegram_target_route(
 ) -> _TargetRoute | None:
     if (
         not isinstance(ref, SceneRef)
-        or ref.namespace != _TELEGRAM_NAMESPACE
+        or not (
+            ref.namespace == _TELEGRAM_NAMESPACE
+            or ref.namespace.startswith(f"{_TELEGRAM_NAMESPACE}:")
+        )
         or ref.type is not SceneKind.CHANNEL_TEXT
     ):
         return None
 
-    chat_id, thread_id = _parse_telegram_topic_id(ref.id)
+    chat_id = _parse_telegram_topic_namespace(ref.namespace)
+    thread_id = _parse_telegram_thread_id(ref.id)
     if bot is not None:
         actual_adapter = bot.adapter.get_name()
         if actual_adapter != "Telegram":

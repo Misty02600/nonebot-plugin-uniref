@@ -10,7 +10,7 @@
 | 能力或公开入口 | 对外含义 | 关键边界 | 主要实现位置 |
 |---|---|---|---|
 | `UserRef(namespace, id)` | 引用身份命名空间中的用户 | 不绑定运行时 Bot；同一真人在不同 namespace 中可以拥有不同 Ref | `src/nonebot_plugin_uniref/refs.py` |
-| `SceneRef(namespace, type, id)` | 引用该命名空间中的一种场景 | `type` 使用 UniRef 自有的 `SceneKind`；`id` 是该命名空间内的规范 ID；parent、guild 和 path 不默认参与相等性 | `src/nonebot_plugin_uniref/refs.py` |
+| `SceneRef(namespace, type, id)` | 引用该命名空间中的一种场景 | `type` 使用 UniRef 自有的 `SceneKind`；`id` 是场景自身的规范 ID；只有确实限定 ID 有效范围的稳定父坐标才进入 namespace | `src/nonebot_plugin_uniref/refs.py` |
 | `RefContext` | 注入当前事件的 Ref 上下文，并在相同 family 中构造其他 Ref | 属性提供当前 User、Scene 与直接 parent；`build_user_ref(id)` / `build_scene_ref(id)` 接受局部 ID | `src/nonebot_plugin_uniref/params.py`、`_platforms/context.py` |
 | `get_user_ref(bot, session, event=None)` | 提取当前 `session.user` 的 UserRef | 不是 operator/任意角色入口；无法证明稳定身份时抛出 `RefUnavailableError` | `src/nonebot_plugin_uniref/params.py` |
 | `get_scene_ref(bot, session, event=None)` | 提取当前 `session.scene` 的 SceneRef | 无法证明稳定身份时抛出 `RefUnavailableError` | `src/nonebot_plugin_uniref/params.py` |
@@ -24,13 +24,14 @@
 ## 采用的字段规则与公开边界
 
 上表中的入口、Ref 字段语义、codec 格式，以及各支持平台实际生成的 namespace/id 值属于公开契约。
-`authority`、`ID family` 和“复合 ID”只用于解释 UniRef 怎样得到这两个字符串，不对应额外的公开类型；
-平台构造器、分段 parser 与内部 route 仍是实现细节。
+`authority`、`ID family` 和局部作用域只用于解释 UniRef 怎样得到这两个字符串，不对应额外的公开类型；
+平台 namespace parser 与内部 route 仍是实现细节。
 
-- `namespace` 选择 ID 的产品空间、稳定签发 authority 与 ID family；AppID、租户或实例只在决定 ID 解释域
-  时进入 namespace。同一真人在不同 namespace 中可以拥有不同的 `UserRef`。
-- `Ref.id` 是该 namespace 下完整、规范的实体 ID。区分当前实体所必需的父实体坐标进入复合 `id`，
-  不把具体 Chat、群或 Guild 实体伪装成 namespace；同一 Session 的 User 与 Scene 仍可属于不同 family。
+- `namespace` 选择 ID 的产品空间、稳定签发 authority、ID family 与必要的局部作用域；AppID、租户、实例
+  或具体 Chat、群、Guild 只有在限定 ID 有效范围时才进入 namespace。同一真人在不同 namespace 中可以
+  拥有不同的 `UserRef`。
+- `Ref.id` 只保存被引用实体自身的单个规范 ID，不由 UniRef 拼接 parent 或其他实体坐标。同一 Session 的
+  User 与 Scene 仍可属于不同 family 和 namespace。
 - `SceneRef.type` 是封闭的 `SceneKind`，与 Uninfo 的 `SceneType` 分属持久化模型和运行时事实；提取层显式
   转换两者，codec 只保存 `SceneKind.value` 并拒绝未知种类。
 - namespace 的语义与受支持 pattern 是公开契约，但调用方不应拆分、拼接内部组件。它不保证等于 Uninfo
@@ -46,7 +47,7 @@
   cache authority 混淆不属于兼容承诺；Bot 与 Session 的 `self_id` 不一致时统一拒绝。
 - Ref 构造分成绝对值对象、`RefContext` 和显式 Session 便利函数三层。`UserRef` / `SceneRef` 允许已知全部
   字段的调用方直接构造；`RefContext.user_ref` / `.scene_ref` 提供当前实体，`build_user_ref(id)` /
-  `build_scene_ref(id)` 利用绑定上下文生成完整 `Ref.id`；`get_*` 提供非 DI 的等价入口。
+  `build_scene_ref(id)` 利用绑定上下文选择 namespace，并保持传入的规范 ID；`get_*` 提供非 DI 的等价入口。
 - `RefContext` 不接收 `Uninfo.User`、Member、At segment 或任意对象，也不负责发现 operator、mention 等业务
   角色。调用方先按对象来源提取 canonical ID；UniRef 只证明它应进入当前哪个 identity namespace/family。
   裸字符串无法携带 provenance，因此传入 ID 属于该 family 是调用方责任。
@@ -56,10 +57,10 @@
 - 两个 Ref 只有所有字段相等时才相等；它们可作为字典键或业务联合主键的组成。
 - Bot 不因“当前由它观察到”而默认进入 Ref。只有平台 ID 本身是 App-local 时，稳定 AppID 才作为 identity
   authority 进入 namespace；单纯按 Bot 隔离业务数据仍由消费者显式增加业务维度。
-- `SceneRef.id` 是被引用场景在当前 namespace 内的完整规范 ID；parent-local Scene 把必要父坐标编入 id。
+- `SceneRef.id` 是被引用场景自身的规范 ID；parent-local Scene 把必要父坐标编入 namespace。
 - `session.scene_path` 是消费者可用于当前部署分桶的会话路径，不是 canonical scene identity；它不直接进入
   `SceneRef` 或 codec，具体边界见[会话路径与可持久化场景身份](scene-path-and-durable-identity.md)。
-- Scene 拓扑是可变资料，不默认进入 `SceneRef`；只有区分 parent-local 实体所必需的稳定父坐标进入复合 ID，
+- Scene 拓扑是可变资料，不默认进入 `SceneRef`；只有区分 parent-local 实体所必需的稳定父坐标进入 namespace，
   无法证明唯一范围或规范编码时拒绝。
 - codec 负责跨存储复用；数据库布局、索引和业务 record ID 由消费者决定。
 - Ref 存在不等于 Uninfo 资料当前存在、Member 已确认、实体可重新查询或当前可达；只有已验证且可发送的
@@ -152,8 +153,8 @@ scope 交给运行时选择；当 identity namespace 已证明是 App-local 时�
 
 Telegram topic 是当前 parent-local Scene 规则：当 Uninfo Session 把它表示为
 `CHANNEL_TEXT / message_thread_id` 并提供直接 parent chat 时，私有平台规则生成
-`namespace="Telegram"` 与完整 `id="<chat_id>:<message_thread_id>"`。Telegram 规则只解释 Session 已经提供的
-Scene 事实，不从 raw Event 修正 type、ID 或 parent。`ref_to_target()` 从复合 id 还原
+`namespace="Telegram:<chat_id>"` 与 `id="<message_thread_id>"`。Telegram 规则只解释 Session 已经提供的
+Scene 事实，不从 raw Event 修正 type、ID 或 parent。`ref_to_target()` 从 namespace 还原
 `Target.id=chat_id` 与 `extra.message_thread_id`，并按 chat ID 正负区分私聊与群聊 Topic。
 
 首批来源是 OneBot V11 / Milky × QQClient、原生 Telegram 和原生 Discord；当前另外支持 QQAPI C2C User/Scene、
@@ -193,7 +194,7 @@ Scene 事实，不从 raw Event 修正 type、ID 或 parent。`ref_to_target()` 
 - [ADR-0007：用 RefContext 承载上下文限定的 ID 构造](../adr/0007-bind-id-construction-to-ref-context.md)
 - [ADR-0008：自动提取只承诺每个 Adapter 单 Bot](../adr/0008-limit-automatic-extraction-to-one-bot-per-adapter.md)
 - [ADR-0009：将 Alconna 设为核心依赖](../adr/0009-make-alconna-a-core-dependency.md)
-- [ADR-0010：以稳定 namespace 配合完整规范 ID](../adr/0010-use-stable-namespaces-and-complete-entity-ids.md)
+- [ADR-0012：以 namespace 表达局部 ID 的有效范围](../adr/0012-put-local-id-scope-in-namespace.md)
 - [ADR-0011：以单一 RefContext 注入事件引用上下文](../adr/0011-use-a-single-ref-context-dependency.md)
 
 平台字段、namespace 取值与 Target 支持以[平台支持矩阵](platform-support.md)为准；Uninfo path 与持久化

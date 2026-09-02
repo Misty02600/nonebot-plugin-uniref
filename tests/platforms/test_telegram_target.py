@@ -20,7 +20,7 @@ from nonebot_plugin_uniref import (
     ref_to_target,
 )
 
-_SUPERGROUP_TOPIC_ID = "-1001234567890:7"
+_SUPERGROUP_TOPIC_NAMESPACE = "Telegram:-1001234567890"
 
 
 def _bot(self_id: str, adapter_name: str = "Telegram") -> Any:
@@ -33,9 +33,9 @@ def _bot(self_id: str, adapter_name: str = "Telegram") -> Any:
 def test_telegram_topic_ref_builds_thread_target() -> None:
     target = ref_to_target(
         SceneRef(
-            "Telegram",
+            _SUPERGROUP_TOPIC_NAMESPACE,
             SceneKind.CHANNEL_TEXT,
-            _SUPERGROUP_TOPIC_ID,
+            "7",
         )
     )
 
@@ -49,7 +49,7 @@ def test_telegram_topic_ref_builds_thread_target() -> None:
 
 
 def test_telegram_private_topic_ref_builds_private_thread_target() -> None:
-    target = ref_to_target(SceneRef("Telegram", SceneKind.CHANNEL_TEXT, "123:7"))
+    target = ref_to_target(SceneRef("Telegram:123", SceneKind.CHANNEL_TEXT, "7"))
 
     assert target.id == "123"
     assert target.parent_id == ""
@@ -63,9 +63,9 @@ def test_telegram_private_topic_ref_builds_private_thread_target() -> None:
 def test_telegram_topic_target_respects_explicit_bot() -> None:
     target = ref_to_target(
         SceneRef(
-            "Telegram",
+            _SUPERGROUP_TOPIC_NAMESPACE,
             SceneKind.CHANNEL_TEXT,
-            _SUPERGROUP_TOPIC_ID,
+            "7",
         ),
         bot=_bot("bot-1"),
     )
@@ -78,9 +78,9 @@ def test_telegram_topic_target_respects_explicit_bot() -> None:
     with pytest.raises(TargetUnavailableError, match="cannot route"):
         ref_to_target(
             SceneRef(
-                "Telegram",
+                _SUPERGROUP_TOPIC_NAMESPACE,
                 SceneKind.CHANNEL_TEXT,
-                _SUPERGROUP_TOPIC_ID,
+                "7",
             ),
             bot=_bot("bot-1", "Discord"),
         )
@@ -89,15 +89,15 @@ def test_telegram_topic_target_respects_explicit_bot() -> None:
 @pytest.mark.parametrize(
     ("namespace", "topic_id"),
     [
-        ("Telegram:-1001234567890", "7"),
         ("Telegram", "7"),
-        ("Telegram", "0:7"),
-        ("Telegram", "-01001234567890:7"),
-        ("Telegram", "+123:7"),
-        ("Telegram", "-1001234567890:0"),
-        ("Telegram", "-1001234567890:+7"),
-        ("Telegram", "-1001234567890:07"),
-        ("Telegram", "-1001234567890:7:8"),
+        ("Telegram", "-1001234567890:7"),
+        ("Telegram:0", "7"),
+        ("Telegram:-01001234567890", "7"),
+        ("Telegram:+123", "7"),
+        (_SUPERGROUP_TOPIC_NAMESPACE, "0"),
+        (_SUPERGROUP_TOPIC_NAMESPACE, "+7"),
+        (_SUPERGROUP_TOPIC_NAMESPACE, "07"),
+        ("Telegram:-1001234567890:other", "7"),
     ],
 )
 def test_telegram_topic_target_rejects_noncanonical_identity(
@@ -111,14 +111,14 @@ def test_telegram_topic_target_rejects_noncanonical_identity(
 @pytest.mark.parametrize(
     "ref",
     [
-        UserRef("Telegram", "123:7"),
-        SceneRef("Telegram", SceneKind.GROUP, "123:7"),
+        UserRef("Telegram:123", "7"),
+        SceneRef("Telegram:123", SceneKind.GROUP, "7"),
     ],
 )
-def test_telegram_topic_compound_id_only_applies_to_topic_scenes(
+def test_telegram_topic_namespace_only_applies_to_topic_scenes(
     ref: UserRef | SceneRef,
 ) -> None:
-    with pytest.raises(TargetUnavailableError, match="canonical decimal integer"):
+    with pytest.raises(TargetUnavailableError, match="topic namespace"):
         ref_to_target(ref)
 
 
@@ -127,9 +127,9 @@ def test_telegram_exporter_receives_message_thread_id(
 ) -> None:
     target = ref_to_target(
         SceneRef(
-            "Telegram",
+            _SUPERGROUP_TOPIC_NAMESPACE,
             SceneKind.CHANNEL_TEXT,
-            _SUPERGROUP_TOPIC_ID,
+            "7",
         )
     )
     bot = TelegramBot(

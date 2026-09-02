@@ -2,7 +2,7 @@
 
 ## 状态
 
-已采纳
+已替代
 
 ## 日期
 
@@ -64,6 +64,7 @@ UniRef 还需要从同一上下文构造其他用户、其他场景和直接 par
 
 ## 替代关系
 
+- 被替代：[ADR-0012：将局部 ID 的有效范围放入 namespace](0012-put-local-id-scope-in-namespace.md)。
 - 部分替代 [ADR-0005](0005-use-minimal-per-entity-identity-namespaces.md) 把局部场景 authority 放入
   namespace 的字段放置规则；User/Scene 分别解析、App authority、fail-closed 与最小值对象原则保持不变。
 - 采用 [ADR-0002](0002-generate-persistent-identity-from-uninfo-facts.md) 中“parent-local ID 生成完整

@@ -18,8 +18,8 @@ UniRef 当前只持久化实体身份。业务从数据库恢复 `UserRef` 或 `
 
 - `src/nonebot_plugin_uniref/__init__.py` 当前没有 Ref 到 Uninfo 实体的查询入口。
 - `src/nonebot_plugin_uniref/refs.py::UserRef` 与 `SceneRef` 只保存身份值，不拥有 Bot、网络或缓存状态。
-- `src/nonebot_plugin_uniref/_platforms/telegram.py` 与 `qqapi.py` 已能解析 Topic、QQ 群成员和 QQ 频道用户的
-  复合 ID；这些坐标足以翻译成 Uninfo 查询参数。
+- `src/nonebot_plugin_uniref/_platforms/telegram.py` 与 `qqapi.py` 已能从 namespace 和实体自身 ID 恢复
+  Topic、QQ 群成员和 QQ 频道用户的局部作用域；这些坐标足以翻译成 Uninfo 查询参数。
 - Uninfo 0.11.1 的 `Interface` 已提供 `get_user()`、`get_scene()` 和 `get_member()`，并绑定一个具体 Bot。
   查询会先读取按 Bot 保存的短期进程内缓存，再调用对应 Adapter 的 Fetcher；平台请求异常通常直接传播。
 - `ref_to_target()` 只构造投递路由，不访问平台。资料查询需要在线 Bot、权限和平台 API，因此不能沿用其
@@ -64,8 +64,8 @@ async def fetch_scene(ref: SceneRef, interface: Interface) -> Scene | None: ...
   参数。QQAPI 频道用户查询 Member 后只返回其中的 `User`；群成员是否把上游合成 Member 视为查询结果，
   由 D-002 决定。
 - 返回的是查询时尽力获得的 Uninfo 模型，不保证实体存在、资料完整、与事件时快照相同或包含完整 parent
-  树。复合 Ref 的 `ref.id` 也不要求逐字等于返回对象的 `.id`。
-- 合法但当前没有资料查询能力的 Ref 返回 `None`；namespace、复合格式或 Interface 不兼容属于调用错误，
+  树。局部作用域来自 `ref.namespace`，`ref.id` 仍是被查询实体自身的 ID。
+- 合法但当前没有资料查询能力的 Ref 返回 `None`；namespace、ID 格式或 Interface 不兼容属于调用错误，
   在平台请求前抛出 `ValueError`，不增加查询专用异常；权限、网络和 Adapter API 异常保持可见，不伪装成
   `None`。
 - 查询入口不修改 Ref，也不改变 `RefContext`、codec 或 `ref_to_target()` 的现有语义。
@@ -105,7 +105,7 @@ Adapter API 绕开 Interface、修补 Uninfo 的资料或 parent 缺口，以及
 
 | 验收项 | 覆盖条件或输入 | 预期结果 | 验证方式 |
 | --- | --- | --- | --- |
-| 查询坐标正确 | 普通 ID、Telegram Topic、QQAPI 群成员与频道用户复合 ID | 调用正确的 Interface 方法，并按平台拆出 child、parent、authority 与 user ID | 扩展各平台 Uninfo 测试，断言 mock 调用参数 |
+| 查询坐标正确 | 普通 ID，以及 namespace 限定作用域的 Telegram Topic、QQAPI 群成员与频道用户 | 调用正确的 Interface 方法，并按平台拆出 child、parent、authority 与 user ID | 扩展各平台 Uninfo 测试，断言 mock 调用参数 |
 | Interface 边界正确 | 错误 Adapter、scope、QQ/飞书 AppID、Lark Bot | 在平台请求前明确失败 | 平台参数化单元测试 |
 | 资料语义诚实 | 平台返回完整、部分、`None` 或抛出权限/网络异常 | 不伪造完整资料；`None` 与上游异常按契约保留 | fake Fetcher 覆盖四类结果 |
 | 已知缺口不被隐式兜底 | Telegram `GUILD` parent、Discord Group DM、Discord Channel parent、QQAPI private/group Scene | 不改写类型、不全量扫描、不把缓存偶然命中写成保证 | 对应平台回归测试 |

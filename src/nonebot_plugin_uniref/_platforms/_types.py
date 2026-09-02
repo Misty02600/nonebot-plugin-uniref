@@ -33,8 +33,8 @@ def _parse_canonical_integer(value: str, name: str, *, positive: bool) -> int:
 
 @dataclass(frozen=True, slots=True)
 class _IdentityPolicy:
-    user_identity: Callable[[SceneType, str], tuple[str, str]]
-    scene_identity: Callable[[SceneType, str], tuple[str, str]]
+    user_namespace: Callable[[SceneType], str]
+    scene_namespace: Callable[[SceneType], str]
 
 
 @dataclass(frozen=True, slots=True)

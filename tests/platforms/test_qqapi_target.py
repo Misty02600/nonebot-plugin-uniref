@@ -12,10 +12,10 @@ from nonebot_plugin_uniref import (
     ref_to_target,
 )
 
-_C2C_USER_NAMESPACE = "QQAPI:app:1:c2c"
-_SCENE_NAMESPACE = "QQAPI:app:1"
-_MEMBER_NAMESPACE = "QQAPI:app-1:group"
-_GUILD_USER_NAMESPACE = "QQAPI:app:1:guild"
+_C2C_USER_NAMESPACE = "QQAPI:app-1:c2c"
+_SCENE_NAMESPACE = "QQAPI:app-1"
+_MEMBER_NAMESPACE = "QQAPI:app-1:group:group-1"
+_GUILD_USER_NAMESPACE = "QQAPI:app-1:guild:guild-1"
 
 
 def _bot(self_id: str, adapter_name: str, *, platform: str | None = None) -> Any:
@@ -31,7 +31,7 @@ def _bot(self_id: str, adapter_name: str, *, platform: str | None = None) -> Any
     [
         (UserRef(_C2C_USER_NAMESPACE, "user-1"), "user-1", False, True, ""),
         (
-            UserRef(_GUILD_USER_NAMESPACE, "guild-1:user-1"),
+            UserRef(_GUILD_USER_NAMESPACE, "user-1"),
             "user-1",
             True,
             True,
@@ -80,13 +80,18 @@ def test_qqapi_ref_builds_app_bound_target(
 
 def test_qqapi_group_member_is_persistable_but_not_routable() -> None:
     with pytest.raises(TargetUnavailableError, match="cannot be converted"):
-        ref_to_target(UserRef(_MEMBER_NAMESPACE, "group-1:member-openid"))
+        ref_to_target(UserRef(_MEMBER_NAMESPACE, "member-openid"))
+
+
+def test_qqapi_group_scope_named_c2c_is_not_parsed_as_c2c() -> None:
+    with pytest.raises(TargetUnavailableError, match="cannot be converted"):
+        ref_to_target(UserRef("QQAPI:app-1:group:c2c", "member-openid"))
 
 
 def test_qqapi_explicit_bot_is_validated_without_self_id_fast_path() -> None:
     target = ref_to_target(
         UserRef(_C2C_USER_NAMESPACE, "user-1"),
-        bot=_bot("app:1", "QQ", platform="qq"),
+        bot=_bot("app-1", "QQ", platform="qq"),
     )
 
     assert target.self_id is None
@@ -97,7 +102,7 @@ def test_qqapi_explicit_bot_is_validated_without_self_id_fast_path() -> None:
     ("bot", "message"),
     [
         (_bot("app-2", "QQ"), "AppID"),
-        (_bot("app:1", "OneBot V11"), "cannot route"),
+        (_bot("app-1", "OneBot V11"), "cannot route"),
     ],
 )
 def test_qqapi_ref_rejects_incompatible_explicit_bot(
@@ -111,9 +116,9 @@ def test_qqapi_ref_rejects_incompatible_explicit_bot(
 @pytest.mark.parametrize(
     ("candidate", "expected"),
     [
-        (_bot("app:1", "QQ", platform="qq"), True),
+        (_bot("app-1", "QQ", platform="qq"), True),
         (_bot("app-2", "QQ", platform="qq"), False),
-        (_bot("app:1", "OneBot V11", platform="qq"), False),
+        (_bot("app-1", "OneBot V11", platform="qq"), False),
     ],
 )
 def test_qqapi_target_selector_requires_qq_adapter_and_app(
@@ -139,6 +144,7 @@ def test_qqapi_target_selector_requires_qq_adapter_and_app(
         UserRef("QQAPI::c2c", "user-1"),
         UserRef("QQAPI:app-1:group", "user-1"),
         UserRef("QQAPI:app-1:guild", "user-1"),
+        UserRef("QQAPI:app-1:guild", "guild-1:user-1"),
         UserRef("QQAPI::guild", "guild-1:user-1"),
         UserRef("QQAPI:app-1:guild", ":user-1"),
         UserRef("QQAPI:app-1:guild", "guild-1:"),

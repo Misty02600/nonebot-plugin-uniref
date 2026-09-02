@@ -19,11 +19,11 @@ NoneBot 插件元信息中的 `supported_adapters` 当前填写 `~onebot.v11`、
 namespace/family；库会校验已知 family 的本地 ID grammar，调用方仍负责保证 ID 确实来自该 family。
 `get_user_ref()` 固定使用
 `session.user.id`，不表示 operator 或任意事件角色；`get_scene_ref()` 固定使用当前 Scene。平台 resolver
-可以组合 Session 已提供的 parent-local 字段形成完整规范 ID，但不从 raw Event 修正 Session 的实体事实。
+可以把 Session 已提供的 parent-local 坐标纳入 namespace，但不从 raw Event 修正 Session 的实体事实。
 
 `RefContext.user_ref` / `.scene_ref` 提供当前 Session 实体；`build_user_ref(id)` 只能在当前已开放的用户
-family 中替换局部 ID，`build_scene_ref(id)` 只能在当前 Scene family/type 中替换局部 ID。平台规则可把
-绑定上下文与该值规范化成完整 `Ref.id`。`parent_scene_ref` 使用直接 parent 的 Uninfo type/id，不解释或
+family 中替换局部 ID，`build_scene_ref(id)` 只能在当前 Scene family/type 中替换局部 ID。平台规则从
+绑定上下文选择 namespace，传入的规范 ID 保持为 `Ref.id`。`parent_scene_ref` 使用直接 parent 的 Uninfo type/id，不解释或
 纠正上游实体种类；没有 parent 时返回 `None`，parent 已存在但无法形成稳定 Ref 时仍抛出异常。不能借
 一个群、C2C 或频道上下文构造另一
 family/type 的 Ref。
@@ -45,11 +45,11 @@ UniRef 的 wheel 元数据不直接声明具体 Adapter；平台事件类只在�
 | Uninfo 来源与事件形状 | UserRef | SceneRef | 持久化 namespace | 当前边界 |
 |---|---|---|---|---|
 | `OneBot V11` / `Milky` × `QQClient` | QQ 号 | 私聊使用对方 QQ 号；群聊使用群号 | `QQClient` | 两种来源生成相同 Ref；Adapter 与 Bot 不加入身份 |
-| `Telegram` × `Telegram` | Telegram User ID | 私聊、群聊使用 User/Chat ID；channel_text 使用 `<chat_id>:<message_thread_id>` | `Telegram` | Uninfo 0.11.1 的 Forum Topic 消息与编辑事件提供完整 parent + thread；UniRef 不从 raw Event 修正其他 Session 形状 |
+| `Telegram` × `Telegram` | Telegram User ID | 私聊、群聊使用 User/Chat ID；channel_text 使用 Thread ID | User、私聊、群聊使用 `Telegram`；Topic 使用 `Telegram:<Chat ID>` | Uninfo 0.11.1 的 Forum Topic 消息与编辑事件提供完整 parent + thread；UniRef 不从 raw Event 修正其他 Session 形状 |
 | `Discord` × `Discord` | Discord User Snowflake | Guild、Channel 使用各自 Snowflake；Uninfo 私聊使用 User ID | `Discord` | Snowflake 可直接使用；parent 只作为拓扑 |
 | `QQ` × `QQAPI` C2C | `user_openid` | private Scene 使用同一个 `user_openid` | User 使用 `QQAPI:<QQ AppID>:c2c`；Scene 使用 `QQAPI:<QQ AppID>` | 要求无 parent 且 `scene.id == user.id`；AppID 参与相等性 |
-| `QQ` × `QQAPI` 群聊 | `<group_openid>:<member_openid>` | group Scene 使用 `group_openid` | User 使用 `QQAPI:<QQ AppID>:group`；Scene 使用 `QQAPI:<QQ AppID>` | UserRef 按 App 与群隔离且不可转为 Target；Scene 按 App 隔离 |
-| `QQ` × `QQAPI` 公开文字子频道 | `<guild_id>:<author.id / resolved.user_id>` | channel_text Scene 使用 `channel_id` | User 使用 `QQAPI:<QQ AppID>:guild`；Scene 使用 `QQAPI:<QQ AppID>` | 只接受普通/At 消息与 `chat_type=0, scene=guild` 按钮；相同 Guild 的不同子频道共享 UserRef |
+| `QQ` × `QQAPI` 群聊 | `member_openid` | group Scene 使用 `group_openid` | User 使用 `QQAPI:<QQ AppID>:group:<group_openid>`；Scene 使用 `QQAPI:<QQ AppID>` | UserRef 按 App 与群隔离且不可转为 Target；Scene 按 App 隔离 |
+| `QQ` × `QQAPI` 公开文字子频道 | `author.id / resolved.user_id` | channel_text Scene 使用 `channel_id` | User 使用 `QQAPI:<QQ AppID>:guild:<guild_id>`；Scene 使用 `QQAPI:<QQ AppID>` | 只接受普通/At 消息与 `chat_type=0, scene=guild` 按钮；相同 Guild 的不同子频道共享 UserRef |
 | `Feishu` × `Feishu` 国内版消息 | `sender_id.open_id` | 私聊使用同一个 `open_id`；群聊使用 `chat_id` | User/private Scene 使用 `Feishu:<Feishu AppID>`；group Scene 使用 `Feishu` | 只接受 `is_lark=False` 的普通私聊/群聊消息；Lark 明确拒绝 |
 
 ### QQ 官方身份与持久化边界
@@ -67,11 +67,12 @@ Bot 在不同群里看到同一用户的 `member_openid` 也不同。因此 QQ �
 用户要求或终止使用机器人时应按规范删除相关数据。UniRef 只负责身份值，不替业务完成同意、保留期限或
 删除流程。
 
-QQAPI namespace 不携带数字版本，也不保存具体群或 Guild 实体坐标。Scene 的场景种类已经在
-`SceneRef.type` 中，所以三个已支持 Scene 共用 `QQAPI:<QQ AppID>`；UserRef 没有对应类型字段，C2C、群成员
-与频道用户又是三套不可比较的 ID，因此其 namespace 保留 `c2c` / `group` / `guild`。群成员和频道用户的
-完整规范 ID 分别是 `<group_openid>:<member_openid>` 与 `<guild_id>:<user_id>`；第一段 authority 为避免
-分隔歧义而拒绝冒号。`encode_ref()` 把完整 namespace 和 id 各作为一个字段规范编码一次。调用者不应自行
+QQAPI namespace 不携带数字版本。Scene 的场景种类已经在 `SceneRef.type` 中，所以三个已支持 Scene 共用
+`QQAPI:<QQ AppID>`；UserRef 没有对应类型字段，C2C、群成员与频道用户又是三套不可比较的 ID，因此其
+namespace 保留 `c2c` / `group` / `guild`。群成员的 `member_openid` 只在具体群内有效，频道用户 ID 只在
+具体 Guild 内有效，所以对应 `group_openid` / `guild_id` 也进入 UserRef namespace；这两个局部作用域值为
+避免 namespace 分隔歧义而拒绝冒号。`Ref.id` 仍分别是 `member_openid` 与频道用户 ID。`encode_ref()` 把
+完整 namespace 和 id 各作为一个字段规范编码一次。调用者不应自行
 拆分或拼接内部组件。其他尚未支持的组合或事件形状抛出 `RefUnavailableError`。`RefContext` 本身因缺少
 Session 或来源未验证而无法建立时，依赖注入会跳过当前 Handler；成功注入后的属性、构造方法和直接函数
 保留异常。这些情况包括 Guild
@@ -81,17 +82,17 @@ Session 或来源未验证而无法建立时，依赖注入会跳过当前 Handl
 支持范围内。频道 Session 若没有
 原始 Event 也继续拒绝，因为仅凭 Uninfo 外形无法区分公开文字频道、metadata 查询回退和频道私信。
 
-例如 AppID 是 `app:1` 时，C2C UserRef 的原始 namespace 是 `QQAPI:app:1:c2c`，SceneRef 的原始
-namespace 是 `QQAPI:app:1`；前者编码后的 namespace 组件是 `QQAPI%3Aapp%3A1%3Ac2c`，不会先在
-namespace 内得到一层 `%253A`。
+例如 C2C UserRef 的原始 namespace 是 `QQAPI:app-1:c2c`，编码后的 namespace 组件是
+`QQAPI%3Aapp-1%3Ac2c`。codec 把 namespace 整体作为一个字段，不拆分平台内部片段。
 
 ## Alconna Target 转换
 
 `ref_to_target()` 只为当前已验证来源生成 Target，并在传入 Bot 时要求 Adapter 与下表一致：
 
 Ref 本身和 codec 只保证通用字符串结构；`RefContext`、`get_*_ref()` 与 `ref_to_target()` 对 `QQClient`、
-`Telegram`、`Discord` 的规范数字格式使用同一套私有校验。QQAPI 与飞书 ID 是 opaque value，只检查通用
-非空约束。上下文构造的格式错误抛出 `ValueError`；`ref_to_target()` 中的格式错误和不可发送形状统一抛出
+`Telegram`、`Discord` 的规范数字格式使用同一套私有校验。QQAPI 与飞书的 `Ref.id` 是 opaque value，只
+检查通用非空约束；QQAPI namespace 的动态组件另外禁止 `:`，以保持内部 grammar 无歧义。上下文构造的
+格式错误抛出 `ValueError`；`ref_to_target()` 中的格式错误和不可发送形状统一抛出
 `TargetUnavailableError`（`SerializeFailed` 子类）。
 
 | Ref namespace | Ref 类型或 Scene type | Target 语义 | 当前边界 |
@@ -100,12 +101,12 @@ Ref 本身和 codec 只保证通用字符串结构；`RefContext`、`get_*_ref()
 | `QQClient` | group Scene | QQClient 群聊 | ID 直接作为 group_id；已验证 OneBot V11 与 Milky |
 | `Telegram` | User、private Scene | Telegram 私聊 Chat | ID 直接作为 chat_id |
 | `Telegram` | group Scene | Telegram 群组 Chat | ID 直接作为 chat_id |
-| `Telegram` | channel_text Scene | Telegram 群聊或私聊 Topic | 从 `<chat_id>:<thread_id>` ID 恢复发送参数；正数 chat ID 标记私聊，不使用 parent_id |
+| `Telegram:<chat_id>` | channel_text Scene | Telegram 群聊或私聊 Topic | namespace 提供 Chat ID，Ref ID 提供 Thread ID；正数 Chat ID 标记私聊，不使用 parent_id |
 | `Discord` | User、private Scene | Discord 私聊用户 | 真正发送时由 Alconna/Adapter 创建 DM channel；建议显式传 Bot |
 | `Discord` | channel_text Scene | Discord 文字频道 | Channel Snowflake 全局唯一，不需要 parent 即可发送 |
 | `QQAPI:<QQ AppID>:c2c` | User | QQ C2C 私聊 | Target selector 固定约束该 AppID；错误 AppID 的 Bot 会被拒绝 |
-| `QQAPI:<QQ AppID>:group` | User | 不支持 | 复合 ID 表示群内成员，但不包含可恢复的 C2C 收件人 ID |
-| `QQAPI:<QQ AppID>:guild` | User | QQ 频道私信 | 复合 ID 恢复接收用户与 `parent_id=guild_id`；Target 使用 `channel=True, private=True` |
+| `QQAPI:<QQ AppID>:group:<group_openid>` | User | 不支持 | namespace 表示群内作用域，但 Ref ID 不是可用于 C2C 的 `user_openid` |
+| `QQAPI:<QQ AppID>:guild:<guild_id>` | User | QQ 频道私信 | Ref ID 作为接收用户，namespace 恢复 `parent_id=guild_id`；Target 使用 `channel=True, private=True` |
 | `QQAPI:<QQ AppID>` | private Scene | QQ C2C 私聊 | ID 作为 `user_openid`，Target selector 固定约束该 AppID |
 | `QQAPI:<QQ AppID>` | group Scene | QQ 群聊 | ID 作为 `group_openid`，Target selector 固定约束该 AppID |
 | `QQAPI:<QQ AppID>` | channel_text Scene | QQ 公开文字子频道 | ID 作为 `channel_id`；Guild parent 不参与发送，Target selector 固定约束该 AppID |
@@ -129,7 +130,7 @@ authority 验证。强制走组合 selector 后，候选必须同时满足 QQ Ad
 dump/load、equality 与 hash 不保存或比较 selector，因此 App-local
 地址仍应持久化和比较 Ref，不能用派生 Target 代替。
 
-Telegram Topic Target 从完整 Ref ID 恢复 `Target.id=chat_id` 与
+Telegram Topic Target 从 namespace 与 Ref ID 恢复 `Target.id=chat_id` 与
 `Target.extra["message_thread_id"]=thread_id`。显式 Bot 继续以 Telegram Adapter 与 `self_id` selector
 严格绑定；省略 Bot 时可以选择任意兼容 Telegram Bot。正数 chat ID 生成私聊 Topic Target，负数生成群
 Topic Target。Topic 是否存在、是否关闭以及发送权限仍由平台在运行时判断。
@@ -176,7 +177,7 @@ Uninfo 0.11.1 把 QQ Adapter 的所有事件标为 `QQAPI` scope，但实际用�
 `author.id`，C2C 使用 `user_openid`，群聊使用 `member_openid`；场景也分别来自 guild/channel ID、
 `user_openid` 或 `group_openid`。NoneBot QQ Adapter 1.7.2 的 `bot.self_id` 是应用 AppID，腾讯维护的
 QQ 身份机制明确不同 Bot 得到的用户与群 OpenID 都不同，所以 C2C 用户和群 Scene 都必须让 AppID 参与
-namespace；同一 Bot 在不同群中得到的同一用户 `member_openid` 也不同，因此群 User 的完整规范 ID 必须
+namespace；同一 Bot 在不同群中得到的同一用户 `member_openid` 也不同，因此群 User 的 namespace 必须
 包含群坐标，不能与 C2C 或其他群的 UserRef 直接比较。
 
 只加入 AppID 仍不足以把 QQAPI 当成一个统一来源：当前没有证据证明 `author.id`、`user_openid` 与
@@ -185,11 +186,11 @@ namespace；同一 Bot 在不同群中得到的同一用户 `member_openid` 也�
 
 - C2C User 与 private Scene 都来自 `user_openid`；User 使用 `QQAPI:<QQ AppID>:c2c`，Scene 使用
   `QQAPI:<QQ AppID>`；
-- 群 User 来自 `member_openid`，使用 `QQAPI:<QQ AppID>:group` namespace 与
-  复合 ID `<group_openid>:<member_openid>`；它只与同 App、同群的成员比较，也不能转换为私聊 Target；
+- 群 User 来自 `member_openid`，使用 `QQAPI:<QQ AppID>:group:<group_openid>` namespace；它只与同 App、
+  同群的成员比较，也不能转换为私聊 Target；
 - 群 Scene 来自 `group_openid`，使用 `QQAPI:<QQ AppID>` namespace；
-- 公开文字子频道 User 来自 `author.id` / `resolved.user_id`，使用 `QQAPI:<QQ AppID>:guild` namespace 与
-  复合 ID `<guild_id>:<user_id>`；Scene 来自 `channel_id`，使用 `QQAPI:<QQ AppID>`。只接受
+- 公开文字子频道 User 来自 `author.id` / `resolved.user_id`，使用
+  `QQAPI:<QQ AppID>:guild:<guild_id>` namespace；Scene 来自 `channel_id`，使用 `QQAPI:<QQ AppID>`。只接受
   `MessageCreateEvent`、`AtMessageCreateEvent` 和 `chat_type=0, scene="guild"` 的按钮事件。`guild_id` 必须
   与 Session parent 一致；它限定 UserRef，但不进入 SceneRef。
 
@@ -225,8 +226,8 @@ SceneRef，Target 只用于当次自动 Bot 选择与发送。
 
 QQ 频道私信进一步说明不能用 `scene_path` 猜测 Scene identity：Uninfo 保存的 Scene 是
 `channel_id + parent guild`，但 private `scene_path` 使用 `guild_id + user.id`。本次只从已验证的公开频道事件
-生成 `guild_id + user.id` 的 UserRef，并用它恢复主动私信所需的 recipient 与 source guild；频道私信
-SceneRef 继续拒绝。
+生成以 `guild_id` 限定 namespace、以 `user.id` 作为 ID 的 UserRef，并用它恢复主动私信所需的 recipient
+与 source guild；频道私信 SceneRef 继续拒绝。
 
 ### Feishu 的已实现边界
 
