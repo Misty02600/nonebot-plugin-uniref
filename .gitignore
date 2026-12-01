@@ -65,11 +65,10 @@ uv.lock
 !.vscode/*.code-snippets
 
 # Local runtime data
-cache/
-data/
-config/
+/cache/
+/data/
+/config/
 
 # Miscellaneous
 .DS_Store
 junit.xml
-*.rej
