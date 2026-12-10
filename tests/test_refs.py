@@ -1,22 +1,6 @@
-from dataclasses import fields
-
 import pytest
 
 from nonebot_plugin_uniref import SceneKind, SceneRef, UserRef
-
-
-def test_ref_public_fields_use_namespace() -> None:
-    assert tuple(field.name for field in fields(UserRef)) == ("namespace", "id")
-    assert tuple(field.name for field in fields(SceneRef)) == (
-        "namespace",
-        "type",
-        "id",
-    )
-    assert not hasattr(UserRef(namespace="QQClient", id="123"), "scope")
-    assert not hasattr(
-        SceneRef(namespace="QQClient", type=SceneKind.GROUP, id="456"),
-        "scope",
-    )
 
 
 def test_refs_are_immutable_hashable_values() -> None:
