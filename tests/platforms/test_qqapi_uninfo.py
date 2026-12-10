@@ -13,7 +13,7 @@ from nonebot.adapters.qq.event import (
     InteractionCreateEvent,
     MessageCreateEvent,
 )
-from nonebot.exception import ActionFailed
+from nonebot.exception import ActionFailed, SkippedException
 from nonebot_plugin_uninfo import SceneType
 from nonebot_plugin_uninfo.adapters.qq.main import fetcher
 
@@ -26,6 +26,7 @@ from nonebot_plugin_uniref import (
     get_user_ref,
 )
 from nonebot_plugin_uniref._platforms.context import _get_ref_context
+from nonebot_plugin_uniref.params import _event_ref_context
 
 
 def _bot(
@@ -321,6 +322,8 @@ def test_qq_channel_direct_message_remains_rejected() -> None:
     assert session.scene.type == SceneType.PRIVATE
     with pytest.raises(RefUnavailableError, match="unsupported QQAPI event"):
         get_scene_ref(bot, session, event)
+    with pytest.raises(SkippedException):
+        _event_ref_context(bot, session, event)
 
 
 def test_qq_channel_lifecycle_event_remains_rejected() -> None:
@@ -342,6 +345,8 @@ def test_qq_channel_lifecycle_event_remains_rejected() -> None:
     assert session.scene.type == SceneType.CHANNEL_TEXT
     with pytest.raises(RefUnavailableError, match="unsupported QQAPI event"):
         get_scene_ref(bot, session, event)
+    with pytest.raises(SkippedException):
+        _event_ref_context(bot, session, event)
 
 
 @pytest.mark.parametrize(

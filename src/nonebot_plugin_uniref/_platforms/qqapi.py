@@ -359,15 +359,10 @@ def _validate_qqapi_event(
 def _resolve_qqapi_user_namespace(
     app_id: str,
     session: Session,
-    event: Event | None,
     event_facts: _QQAPIEventFacts | None,
     scene_type: SceneType,
 ) -> str:
-    if event is not None:
-        if event_facts is None:
-            raise RefUnavailableError(
-                f"unsupported QQAPI event for persistent identity: {type(event)!r}"
-            )
+    if event_facts is not None:
         _validate_qqapi_event(app_id, session, event_facts, scene_type)
         if event_facts.user_domain == _QQAPI_GROUP_DOMAIN:
             return _build_qqapi_group_user_namespace(
@@ -411,15 +406,10 @@ def _resolve_qqapi_user_namespace(
 def _resolve_qqapi_scene_namespace(
     app_id: str,
     session: Session,
-    event: Event | None,
     event_facts: _QQAPIEventFacts | None,
     session_scene_type: SceneType,
 ) -> str:
-    if event is not None:
-        if event_facts is None:
-            raise RefUnavailableError(
-                f"unsupported QQAPI event for persistent identity: {type(event)!r}"
-            )
+    if event_facts is not None:
         _validate_qqapi_event(app_id, session, event_facts, session_scene_type)
         return _build_qqapi_scene_namespace(app_id)
     if (
@@ -439,20 +429,26 @@ def _build_qqapi_identity_policy(
     event: Event | None,
 ) -> _IdentityPolicy:
     event_facts = _resolve_qqapi_event_facts(event)
+    if event is not None and event_facts is None:
+        raise RefUnavailableError(
+            f"unsupported QQAPI event for persistent identity: {type(event)!r}"
+        )
     app_id = bot.self_id
 
     def user_namespace(scene_type: SceneType) -> str:
         return _resolve_qqapi_user_namespace(
             app_id,
             session,
-            event,
             event_facts,
             scene_type,
         )
 
     def scene_namespace(scene_type: SceneType) -> str:
         return _resolve_qqapi_scene_namespace(
-            app_id, session, event, event_facts, scene_type
+            app_id,
+            session,
+            event_facts,
+            scene_type,
         )
 
     return _IdentityPolicy(user_namespace, scene_namespace)

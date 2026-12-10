@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 from nonebot.adapters.feishu.event import GroupMessageEvent, PrivateMessageEvent
-from nonebot.exception import ActionFailed
+from nonebot.exception import ActionFailed, SkippedException
 from nonebot_plugin_uninfo import SceneType
 from nonebot_plugin_uninfo.adapters.feishu.main import fetcher
 
@@ -17,6 +17,7 @@ from nonebot_plugin_uniref import (
     get_user_ref,
 )
 from nonebot_plugin_uniref._platforms.context import _get_ref_context
+from nonebot_plugin_uniref.params import _event_ref_context
 
 
 def _event(
@@ -26,7 +27,7 @@ def _event(
     open_id: str = "ou_user_1",
     chat_id: str = "oc_chat_1",
 ) -> GroupMessageEvent | PrivateMessageEvent:
-    chat_type = "group" if event_type is GroupMessageEvent else "p2p"
+    chat_type = "group" if issubclass(event_type, GroupMessageEvent) else "p2p"
     return event_type.model_validate(
         {
             "schema": "2.0",
@@ -164,3 +165,18 @@ def test_feishu_bot_without_product_flag_is_rejected() -> None:
     assert session is not None
     with pytest.raises(RefUnavailableError, match="cannot verify"):
         get_user_ref(bot, session, event)
+
+
+def test_unsupported_feishu_event_skips_ref_context() -> None:
+    class DerivedGroupMessageEvent(GroupMessageEvent):
+        pass
+
+    bot = _bot()
+    event = _event(DerivedGroupMessageEvent)
+    session = _fetch_session(bot, event)
+
+    assert session is not None
+    with pytest.raises(RefUnavailableError, match="unsupported Feishu event"):
+        get_user_ref(bot, session, event)
+    with pytest.raises(SkippedException):
+        _event_ref_context(bot, session, event)

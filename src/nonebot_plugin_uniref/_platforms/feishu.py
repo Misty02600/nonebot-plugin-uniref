@@ -175,15 +175,10 @@ def _validate_feishu_event(
 def _resolve_feishu_user_namespace(
     app_id: str,
     session: Session,
-    event: Event | None,
     event_facts: _FeishuEventFacts | None,
     scene_type: SceneType,
 ) -> str:
-    if event is not None:
-        if event_facts is None:
-            raise RefUnavailableError(
-                f"unsupported Feishu event for persistent identity: {type(event)!r}"
-            )
+    if event_facts is not None:
         _validate_feishu_event(app_id, session, event_facts, scene_type)
     elif (
         scene_type not in (SceneType.PRIVATE, SceneType.GROUP)
@@ -199,15 +194,10 @@ def _resolve_feishu_user_namespace(
 def _resolve_feishu_scene_namespace(
     app_id: str,
     session: Session,
-    event: Event | None,
     event_facts: _FeishuEventFacts | None,
     scene_type: SceneType,
 ) -> str:
-    if event is not None:
-        if event_facts is None:
-            raise RefUnavailableError(
-                f"unsupported Feishu event for persistent identity: {type(event)!r}"
-            )
+    if event_facts is not None:
         _validate_feishu_event(app_id, session, event_facts, scene_type)
     elif (
         scene_type not in (SceneType.PRIVATE, SceneType.GROUP)
@@ -230,13 +220,16 @@ def _build_feishu_identity_policy(
 ) -> _IdentityPolicy:
     _validate_domestic_feishu_bot(bot)
     event_facts = _resolve_feishu_event_facts(event)
+    if event is not None and event_facts is None:
+        raise RefUnavailableError(
+            f"unsupported Feishu event for persistent identity: {type(event)!r}"
+        )
     app_id = bot.self_id
 
     def user_namespace(scene_type: SceneType) -> str:
         return _resolve_feishu_user_namespace(
             app_id,
             session,
-            event,
             event_facts,
             scene_type,
         )
@@ -245,7 +238,6 @@ def _build_feishu_identity_policy(
         return _resolve_feishu_scene_namespace(
             app_id,
             session,
-            event,
             event_facts,
             scene_type,
         )
