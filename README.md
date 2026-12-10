@@ -53,6 +53,8 @@ async def handle(message: UniMsg, refs: RefContext):
     data_scene = refs.parent_scene_ref or scene
 ```
 
+> 注：受限于平台协议，Telegram（`@username`）与 QQ 官方群聊的 `at.target` 并非用户 ID，不能直接用于构造 `UserRef`。
+
 ### 编码与恢复 Ref
 
 ```python

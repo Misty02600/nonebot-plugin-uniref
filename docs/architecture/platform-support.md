@@ -217,7 +217,7 @@ Target 测试模拟了两条容易漏掉的运行时分支：namespace 所属 Ap
 发送时不再替换。
 
 Alconna `Target.dump()` 也不序列化 selector。QQAPI Target 不应 dump 后作为 authority-safe 地址长期保存；应
-持久化 UniRef 编码，并在每次使用时通过 `decode_ref()` → `ref_to_target()` 重建 selector。这与 ADR-0004 中
+持久化 UniRef 编码，并在每次使用时通过 `decode_ref()` → `ref_to_target()` 重建 selector。这与 [ADR-0001](../adr/0001-adopt-minimal-entity-ref-protocol.md) 中
 “Ref 是持久化数据、Target 是运行时派生物”的边界一致。
 
 `Target.__eq__`、`verify()` 与 `__hash__` 也不比较 selector。两个 AppID 不同、目标文本 ID 相同的 QQAPI
