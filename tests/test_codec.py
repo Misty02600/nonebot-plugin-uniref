@@ -4,8 +4,6 @@ from nonebot_plugin_uniref import (
     SceneKind,
     SceneRef,
     UserRef,
-    decode_ref,
-    encode_ref,
 )
 
 
@@ -64,8 +62,8 @@ def test_ref_codec_has_one_canonical_round_trip(
     ref: UserRef | SceneRef,
     encoded: str,
 ) -> None:
-    assert encode_ref(ref) == encoded
-    assert decode_ref(encoded) == ref
+    assert ref.encode() == encoded
+    assert type(ref).decode(encoded) == ref
 
 
 def test_ref_codec_preserves_unicode_normalization_forms() -> None:
@@ -73,52 +71,86 @@ def test_ref_codec_preserves_unicode_normalization_forms() -> None:
     nfd = UserRef(namespace="QQClient", id="e\u0301")
 
     assert nfc != nfd
-    assert encode_ref(nfc) != encode_ref(nfd)
+    assert nfc.encode() != nfd.encode()
 
 
 def test_codec_does_not_apply_platform_id_rules() -> None:
     ref = UserRef(namespace="QQClient", id="not-a-qq-number")
 
-    assert decode_ref(encode_ref(ref)) == ref
+    assert UserRef.decode(ref.encode()) == ref
 
 
 @pytest.mark.parametrize(
     "value",
     [
+        "",
         "other:QQClient:123",
         "uniref:v1:user:QQClient:123",
         "v1:user:QQClient:123",
         "member:QQClient:123",
         "user:QQClient",
-        "scene:Discord:channel_text",
-        "scene:Discord:unknown:456",
+        "user:QQClient:123:extra",
         "user:QQClient:%31%32%33",
         "user:QQClient:%ff",
         "user::123",
     ],
 )
-def test_decode_ref_rejects_invalid_or_noncanonical_values(value: str) -> None:
+def test_user_ref_decode_rejects_invalid_or_noncanonical_values(value: str) -> None:
     with pytest.raises(
         ValueError,
         match=r"invalid|unsupported|unknown|canonical|must not be empty",
     ):
-        decode_ref(value)
+        UserRef.decode(value)
 
 
-def test_codec_rejects_unsupported_types() -> None:
-    with pytest.raises(TypeError):
-        encode_ref(object())  # type: ignore[arg-type]
-    with pytest.raises(TypeError):
-        decode_ref(b"user:QQClient:123")  # type: ignore[arg-type]
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "other:Discord:channel_text:456",
+        "uniref:v1:scene:Discord:channel_text:456",
+        "v1:scene:Discord:channel_text:456",
+        "scene:Discord:channel_text",
+        "scene:Discord:channel_text:456:extra",
+        "scene:Discord:unknown:456",
+        "scene:Discord:%67roup:456",
+        "scene:Discord:group:%34%35%36",
+        "scene:Discord:group:%ff",
+        "scene::group:456",
+        "scene:Discord:group:",
+    ],
+)
+def test_scene_ref_decode_rejects_invalid_or_noncanonical_values(value: str) -> None:
+    with pytest.raises(
+        ValueError,
+        match=r"invalid|unsupported|unknown|canonical|must not be empty",
+    ):
+        SceneRef.decode(value)
 
 
-def test_decode_ref_normalizes_raw_invalid_unicode_error() -> None:
+def test_decode_rejects_cross_kind_refs() -> None:
+    with pytest.raises(ValueError, match="invalid kind"):
+        UserRef.decode("scene:Discord:channel_text:456")
+    with pytest.raises(ValueError, match="invalid kind"):
+        SceneRef.decode("user:QQClient:123")
+
+
+def test_decode_rejects_non_string_values() -> None:
+    with pytest.raises(TypeError, match="must be a string"):
+        UserRef.decode(b"user:QQClient:123")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="must be a string"):
+        SceneRef.decode(b"scene:Discord:channel_text:456")  # type: ignore[arg-type]
+
+
+def test_decode_normalizes_raw_invalid_unicode_error() -> None:
     with pytest.raises(ValueError, match="invalid UTF-8"):
-        decode_ref("user:QQClient:\ud800")
+        UserRef.decode("user:QQClient:\ud800")
+    with pytest.raises(ValueError, match="invalid UTF-8"):
+        SceneRef.decode("scene:Discord:channel_text:\ud800")
 
 
-def test_decode_ref_restores_scene_kind() -> None:
-    ref = decode_ref("scene:Discord:channel_text:456")
+def test_scene_ref_decode_restores_scene_kind() -> None:
+    ref = SceneRef.decode("scene:Discord:channel_text:456")
 
     assert isinstance(ref, SceneRef)
     assert ref.type is SceneKind.CHANNEL_TEXT

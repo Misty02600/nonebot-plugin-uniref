@@ -1,8 +1,6 @@
 from nonebot.plugin import PluginMetadata
 
 from .alconna import ref_to_target as ref_to_target
-from .codec import decode_ref as decode_ref
-from .codec import encode_ref as encode_ref
 from .exceptions import RefUnavailableError as RefUnavailableError
 from .exceptions import TargetUnavailableError as TargetUnavailableError
 from .params import RefContext as RefContext
@@ -20,15 +18,13 @@ __all__ = [
     "SceneRef",
     "TargetUnavailableError",
     "UserRef",
-    "decode_ref",
-    "encode_ref",
     "get_parent_scene_ref",
     "get_scene_ref",
     "get_user_ref",
     "ref_to_target",
 ]
 
-__plugin_meta__ = PluginMetadata(
+__plugin_meta__: PluginMetadata = PluginMetadata(
     name="UniRef",
     description="跨平台用户与场景实体引用",
     usage="在事件处理函数中声明 refs: RefContext",
