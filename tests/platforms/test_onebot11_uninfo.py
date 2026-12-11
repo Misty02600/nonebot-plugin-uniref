@@ -80,7 +80,7 @@ def test_onebot11_private_message_produces_qqclient_refs() -> None:
     )
 
 
-def test_onebot11_group_message_matches_milky_qq_identity() -> None:
+def test_onebot11_group_message_produces_qqclient_refs() -> None:
     bot = _bot()
     event = _message_event(GroupMessageEvent)
     session = _fetch_session(bot, event)

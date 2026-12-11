@@ -25,6 +25,7 @@ from nonebot_plugin_uniref import (
     SceneKind,
     SceneRef,
     UserRef,
+    get_parent_scene_ref,
     get_scene_ref,
     get_user_ref,
 )
@@ -120,7 +121,7 @@ def test_telegram_forum_topic_uses_chat_scoped_thread_id(
         SceneKind.CHANNEL_TEXT,
         "8",
     )
-    assert refs.parent_scene_ref == SceneRef(
+    assert get_parent_scene_ref(bot, session, event) == SceneRef(
         "Telegram",
         SceneKind.GUILD,
         str(_SUPERGROUP_ID),
@@ -147,7 +148,15 @@ def test_telegram_topic_identity_includes_its_chat() -> None:
 
 @pytest.mark.parametrize(
     "parent",
-    [None, Scene(id=str(_SUPERGROUP_ID), type=SceneType.GROUP)],
+    [
+        None,
+        Scene(id=str(_SUPERGROUP_ID), type=SceneType.GROUP),
+        Scene(
+            id=str(_SUPERGROUP_ID),
+            type=SceneType.GUILD,
+            parent=Scene(id="-100999", type=SceneType.GUILD),
+        ),
+    ],
 )
 def test_telegram_topic_requires_a_direct_chat_parent(
     parent: Scene | None,
@@ -163,3 +172,39 @@ def test_telegram_topic_requires_a_direct_chat_parent(
 
     with pytest.raises(RefUnavailableError, match="direct parent chat"):
         get_scene_ref(bot, session)
+    if parent is not None:
+        with pytest.raises(RefUnavailableError, match="direct parent chat"):
+            get_parent_scene_ref(bot, session)
+
+
+@pytest.mark.parametrize(
+    ("scene_id", "scene_type", "error", "message"),
+    [
+        ("bad", SceneType.CHANNEL_TEXT, ValueError, "canonical decimal integer"),
+        ("0", SceneType.CHANNEL_TEXT, ValueError, "positive canonical decimal integer"),
+        ("7", 999, RefUnavailableError, "unsupported Uninfo scene type"),
+    ],
+)
+def test_telegram_parent_scene_ref_validates_current_scene(
+    scene_id: str,
+    scene_type: Any,
+    error: type[Exception],
+    message: str,
+) -> None:
+    bot = _bot()
+    session = Session(
+        self_id=bot.self_id,
+        adapter=SupportAdapter.telegram,
+        scope=SupportScope.telegram,
+        user=User(id="123"),
+        scene=Scene(
+            id=scene_id,
+            type=scene_type,
+            parent=Scene(id=str(_SUPERGROUP_ID), type=SceneType.GUILD),
+        ),
+    )
+
+    with pytest.raises(error, match=message):
+        get_scene_ref(bot, session)
+    with pytest.raises(error, match=message):
+        get_parent_scene_ref(bot, session)

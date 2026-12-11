@@ -9,7 +9,12 @@ from nonebot_plugin_uninfo import SceneType, Session
 
 from ..exceptions import RefUnavailableError
 from ..refs import SceneKind, SceneRef, UserRef
-from ._types import _IdentityPolicy, _TargetRoute, _validate_value
+from ._types import (
+    _IdentityPolicy,
+    _resolve_scene_type,
+    _TargetRoute,
+    _validate_value,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -17,22 +22,24 @@ if TYPE_CHECKING:
     from nonebot.adapters import Bot
     from nonebot_plugin_alconna import Target
 
-_QQAPIUserDomain: TypeAlias = Literal[
-    "c2c",
-    "group",
-    "guild",
-]
+_QQAPIScopedDomain: TypeAlias = Literal["group", "guild"]
+_QQAPIUserDomain: TypeAlias = Literal["c2c", _QQAPIScopedDomain]
 
 _QQAPI_C2C_DOMAIN: Literal["c2c"] = "c2c"
 _QQAPI_GROUP_DOMAIN: Literal["group"] = "group"
 _QQAPI_GUILD_DOMAIN: Literal["guild"] = "guild"
-_QQAPI_NAMESPACE_PREFIX = "QQAPI"
+_QQAPI_NAMESPACE = "QQAPI"
+# Scoped user namespace 中 authority 组件对应的字段名。
+_QQAPI_AUTHORITY_NAMES: dict[_QQAPIScopedDomain, str] = {
+    _QQAPI_GROUP_DOMAIN: "QQAPI group_openid",
+    _QQAPI_GUILD_DOMAIN: "QQAPI guild_id",
+}
 
 
 @dataclass(frozen=True, slots=True)
 class _QQAPIEventFacts:
     user_id: str
-    user_domain: _QQAPIUserDomain | None
+    user_domain: _QQAPIUserDomain
     scene_id: str
     scene_type: SceneType
     parent_id: str | None = None
@@ -48,48 +55,31 @@ def _validate_qqapi_namespace_component(value: str, name: str) -> str:
 
 def _build_qqapi_c2c_user_namespace(app_id: str) -> str:
     app_id = _validate_qqapi_namespace_component(app_id, "QQAPI AppID")
-    return f"{_QQAPI_NAMESPACE_PREFIX}:{app_id}:{_QQAPI_C2C_DOMAIN}"
+    return f"{_QQAPI_NAMESPACE}:{app_id}:{_QQAPI_C2C_DOMAIN}"
 
 
 def _build_qqapi_scene_namespace(app_id: str) -> str:
     app_id = _validate_qqapi_namespace_component(app_id, "QQAPI AppID")
-    return f"{_QQAPI_NAMESPACE_PREFIX}:{app_id}"
+    return f"{_QQAPI_NAMESPACE}:{app_id}"
 
 
 def _build_qqapi_scoped_user_namespace(
     app_id: str,
-    domain: Literal["group", "guild"],
+    domain: _QQAPIScopedDomain,
     authority: str,
-    *,
-    authority_name: str,
 ) -> str:
     app_id = _validate_qqapi_namespace_component(app_id, "QQAPI AppID")
-    authority = _validate_qqapi_namespace_component(authority, authority_name)
-    return f"{_QQAPI_NAMESPACE_PREFIX}:{app_id}:{domain}:{authority}"
-
-
-def _build_qqapi_group_user_namespace(app_id: str, group_openid: str) -> str:
-    return _build_qqapi_scoped_user_namespace(
-        app_id,
-        _QQAPI_GROUP_DOMAIN,
-        group_openid,
-        authority_name="QQAPI group_openid",
+    authority = _validate_qqapi_namespace_component(
+        authority,
+        _QQAPI_AUTHORITY_NAMES[domain],
     )
-
-
-def _build_qqapi_guild_user_namespace(app_id: str, guild_id: str) -> str:
-    return _build_qqapi_scoped_user_namespace(
-        app_id,
-        _QQAPI_GUILD_DOMAIN,
-        guild_id,
-        authority_name="QQAPI guild_id",
-    )
+    return f"{_QQAPI_NAMESPACE}:{app_id}:{domain}:{authority}"
 
 
 def _parse_qqapi_user_namespace(
     value: str,
 ) -> tuple[str, _QQAPIUserDomain, str | None]:
-    prefix = f"{_QQAPI_NAMESPACE_PREFIX}:"
+    prefix = f"{_QQAPI_NAMESPACE}:"
     if not value.startswith(prefix):
         raise ValueError("unsupported QQAPI user identity namespace")
 
@@ -100,31 +90,25 @@ def _parse_qqapi_user_namespace(
             _QQAPI_C2C_DOMAIN,
             None,
         )
-    if len(components) == 3:
-        app_id, domain, authority = components
-        if domain == _QQAPI_GROUP_DOMAIN:
-            return (
-                _validate_value(app_id, "QQAPI AppID"),
-                _QQAPI_GROUP_DOMAIN,
-                _validate_value(authority, "QQAPI group_openid"),
-            )
-        if domain == _QQAPI_GUILD_DOMAIN:
-            return (
-                _validate_value(app_id, "QQAPI AppID"),
-                _QQAPI_GUILD_DOMAIN,
-                _validate_value(authority, "QQAPI guild_id"),
-            )
+    if len(components) == 3 and components[1] in _QQAPI_AUTHORITY_NAMES:
+        app_id, authority = components[0], components[2]
+        domain = cast("_QQAPIScopedDomain", components[1])
+        return (
+            _validate_value(app_id, "QQAPI AppID"),
+            domain,
+            _validate_value(authority, _QQAPI_AUTHORITY_NAMES[domain]),
+        )
     raise ValueError("unsupported QQAPI user identity namespace")
 
 
 def _parse_qqapi_scene_namespace(value: str) -> str:
-    prefix = f"{_QQAPI_NAMESPACE_PREFIX}:"
+    prefix = f"{_QQAPI_NAMESPACE}:"
     if not value.startswith(prefix):
         raise ValueError("unsupported QQAPI scene identity namespace")
-    app_id = _validate_value(value.removeprefix(prefix), "QQAPI AppID")
-    if ":" in app_id:
-        raise ValueError("QQAPI AppID must not contain ':' in a QQAPI namespace")
-    return app_id
+    return _validate_qqapi_namespace_component(
+        value.removeprefix(prefix),
+        "QQAPI AppID",
+    )
 
 
 def _qqapi_app_selector(
@@ -140,8 +124,8 @@ def _resolve_qqapi_target_route(
     ref: UserRef | SceneRef,
     bot: Bot | None,
 ) -> _TargetRoute | None:
-    if ref.namespace != _QQAPI_NAMESPACE_PREFIX and not ref.namespace.startswith(
-        f"{_QQAPI_NAMESPACE_PREFIX}:"
+    if ref.namespace != _QQAPI_NAMESPACE and not ref.namespace.startswith(
+        f"{_QQAPI_NAMESPACE}:"
     ):
         return None
 
@@ -198,7 +182,7 @@ def _resolve_qqapi_target_route(
 
     return _TargetRoute(
         adapter_name="QQ",
-        target_scope=_QQAPI_NAMESPACE_PREFIX,
+        target_scope=_QQAPI_NAMESPACE,
         channel=channel,
         private=private,
         selector=_qqapi_app_selector(app_id),
@@ -207,27 +191,14 @@ def _resolve_qqapi_target_route(
     )
 
 
-def _resolve_qqapi_event_facts(event: Event | None) -> _QQAPIEventFacts | None:
-    if event is None:
-        return None
-
-    try:
-        event_module = import_module("nonebot.adapters.qq.event")
-    except ModuleNotFoundError as error:
-        if error.name and error.name.startswith("nonebot.adapters.qq"):
-            return None
-        raise
-
-    AtMessageCreateEvent = event_module.AtMessageCreateEvent
-    C2CMessageCreateEvent = event_module.C2CMessageCreateEvent
-    GroupAtMessageCreateEvent = event_module.GroupAtMessageCreateEvent
-    GroupMessageCreateEvent = event_module.GroupMessageCreateEvent
-    InteractionCreateEvent = event_module.InteractionCreateEvent
-    MessageCreateEvent = event_module.MessageCreateEvent
-    if type(event) is C2CMessageCreateEvent:
-        c2c_event = cast(Any, event)
+def _resolve_qqapi_event_facts(event: Event) -> _QQAPIEventFacts:
+    # 调用方已校验 Event 来自 QQ Adapter，可选依赖此时必然可导入。
+    event_module = import_module("nonebot.adapters.qq.event")
+    event_type = type(event)
+    qq_event = cast(Any, event)
+    if event_type is event_module.C2CMessageCreateEvent:
         user_openid = _validate_value(
-            c2c_event.author.user_openid,
+            qq_event.author.user_openid,
             "QQAPI C2C user_openid",
         )
         return _QQAPIEventFacts(
@@ -236,47 +207,50 @@ def _resolve_qqapi_event_facts(event: Event | None) -> _QQAPIEventFacts | None:
             scene_id=user_openid,
             scene_type=SceneType.PRIVATE,
         )
-    if type(event) in (GroupMessageCreateEvent, GroupAtMessageCreateEvent):
-        group_event = cast(Any, event)
+    if event_type in (
+        event_module.GroupMessageCreateEvent,
+        event_module.GroupAtMessageCreateEvent,
+    ):
         return _QQAPIEventFacts(
             user_id=_validate_value(
-                group_event.author.member_openid,
+                qq_event.author.member_openid,
                 "QQAPI group member_openid",
             ),
             user_domain=_QQAPI_GROUP_DOMAIN,
             scene_id=_validate_value(
-                group_event.group_openid,
+                qq_event.group_openid,
                 "QQAPI group_openid",
             ),
             scene_type=SceneType.GROUP,
         )
-    if type(event) in (MessageCreateEvent, AtMessageCreateEvent):
-        channel_event = cast(Any, event)
+    if event_type in (
+        event_module.MessageCreateEvent,
+        event_module.AtMessageCreateEvent,
+    ):
         return _QQAPIEventFacts(
             user_id=_validate_value(
-                channel_event.author.id,
+                qq_event.author.id,
                 "QQAPI channel author.id",
             ),
             user_domain=_QQAPI_GUILD_DOMAIN,
             scene_id=_validate_value(
-                channel_event.channel_id,
+                qq_event.channel_id,
                 "QQAPI channel_id",
             ),
             scene_type=SceneType.CHANNEL_TEXT,
             parent_id=_validate_value(
-                channel_event.guild_id,
+                qq_event.guild_id,
                 "QQAPI guild_id",
             ),
         )
-    if type(event) is InteractionCreateEvent:
-        interaction = cast(Any, event)
+    if event_type is event_module.InteractionCreateEvent:
         application_id = _validate_value(
-            interaction.application_id,
+            qq_event.application_id,
             "QQAPI event application_id",
         )
-        if interaction.chat_type == 2:
+        if qq_event.chat_type == 2:
             user_openid = _validate_value(
-                interaction.user_openid,
+                qq_event.user_openid,
                 "QQAPI interaction user_openid",
             )
             return _QQAPIEventFacts(
@@ -286,47 +260,48 @@ def _resolve_qqapi_event_facts(event: Event | None) -> _QQAPIEventFacts | None:
                 scene_type=SceneType.PRIVATE,
                 application_id=application_id,
             )
-        if interaction.chat_type == 1:
+        if qq_event.chat_type == 1:
             return _QQAPIEventFacts(
                 user_id=_validate_value(
-                    interaction.group_member_openid,
+                    qq_event.group_member_openid,
                     "QQAPI interaction group_member_openid",
                 ),
                 user_domain=_QQAPI_GROUP_DOMAIN,
                 scene_id=_validate_value(
-                    interaction.group_openid,
+                    qq_event.group_openid,
                     "QQAPI interaction group_openid",
                 ),
                 scene_type=SceneType.GROUP,
                 application_id=application_id,
             )
-        if interaction.chat_type == 0:
-            if interaction.scene != "guild":
+        if qq_event.chat_type == 0:
+            if qq_event.scene != "guild":
                 raise RefUnavailableError(
-                    "unsupported QQAPI channel interaction scene: "
-                    f"{interaction.scene!r}"
+                    f"unsupported QQAPI channel interaction scene: {qq_event.scene!r}"
                 )
             return _QQAPIEventFacts(
                 user_id=_validate_value(
-                    interaction.data.resolved.user_id,
+                    qq_event.data.resolved.user_id,
                     "QQAPI interaction resolved user_id",
                 ),
                 user_domain=_QQAPI_GUILD_DOMAIN,
                 scene_id=_validate_value(
-                    interaction.channel_id,
+                    qq_event.channel_id,
                     "QQAPI interaction channel_id",
                 ),
                 scene_type=SceneType.CHANNEL_TEXT,
                 parent_id=_validate_value(
-                    interaction.guild_id,
+                    qq_event.guild_id,
                     "QQAPI interaction guild_id",
                 ),
                 application_id=application_id,
             )
         raise RefUnavailableError(
-            f"unsupported QQAPI interaction chat_type: {interaction.chat_type!r}"
+            f"unsupported QQAPI interaction chat_type: {qq_event.chat_type!r}"
         )
-    return None
+    raise RefUnavailableError(
+        f"unsupported QQAPI event for persistent identity: {event_type!r}"
+    )
 
 
 def _validate_qqapi_event(
@@ -356,71 +331,56 @@ def _validate_qqapi_event(
         raise ValueError("QQAPI event facts do not match the Uninfo session shape")
 
 
+def _validate_qqapi_context(
+    app_id: str,
+    session: Session,
+    event_facts: _QQAPIEventFacts | None,
+    scene_type: SceneType,
+) -> None:
+    if event_facts is not None:
+        _validate_qqapi_event(app_id, session, event_facts, scene_type)
+        return
+    if (
+        scene_type not in (SceneType.PRIVATE, SceneType.GROUP)
+        or session.scene.parent is not None
+        or (scene_type == SceneType.PRIVATE and session.scene.id != session.user.id)
+    ):
+        raise RefUnavailableError(
+            "unsupported QQAPI scene shape for persistent identity"
+        )
+
+
 def _resolve_qqapi_user_namespace(
     app_id: str,
     session: Session,
     event_facts: _QQAPIEventFacts | None,
     scene_type: SceneType,
 ) -> str:
-    if event_facts is not None:
-        _validate_qqapi_event(app_id, session, event_facts, scene_type)
-        if event_facts.user_domain == _QQAPI_GROUP_DOMAIN:
-            return _build_qqapi_group_user_namespace(
+    """按已通过 ``_validate_qqapi_context`` 的上下文选择用户 ID 域。"""
+    if event_facts is None:
+        if scene_type == SceneType.GROUP:
+            return _build_qqapi_scoped_user_namespace(
                 app_id,
-                event_facts.scene_id,
+                _QQAPI_GROUP_DOMAIN,
+                session.scene.id,
             )
-        if event_facts.user_domain == _QQAPI_GUILD_DOMAIN:
-            if event_facts.parent_id is None:
-                raise RefUnavailableError(
-                    "QQAPI guild user identity requires a guild_id"
-                )
-            return _build_qqapi_guild_user_namespace(
-                app_id,
-                event_facts.parent_id,
-            )
-        if event_facts.user_domain == _QQAPI_C2C_DOMAIN:
-            return _build_qqapi_c2c_user_namespace(app_id)
-        raise RefUnavailableError("QQAPI user identity for this event is not supported")
+        return _build_qqapi_c2c_user_namespace(app_id)
 
-    if scene_type == SceneType.GROUP:
-        if session.scene.parent is not None:
-            raise RefUnavailableError(
-                "QQAPI group member UserRef requires a parentless group scene"
-            )
-        return _build_qqapi_group_user_namespace(
+    if event_facts.user_domain == _QQAPI_GROUP_DOMAIN:
+        return _build_qqapi_scoped_user_namespace(
             app_id,
-            session.scene.id,
+            _QQAPI_GROUP_DOMAIN,
+            event_facts.scene_id,
         )
-    if (
-        scene_type != SceneType.PRIVATE
-        or session.scene.parent is not None
-        or session.scene.id != session.user.id
-    ):
-        raise RefUnavailableError(
-            "QQAPI UserRef is only supported for a parentless C2C private scene "
-            "whose scene and user IDs match"
+    if event_facts.user_domain == _QQAPI_GUILD_DOMAIN:
+        if event_facts.parent_id is None:
+            raise RefUnavailableError("QQAPI guild user identity requires a guild_id")
+        return _build_qqapi_scoped_user_namespace(
+            app_id,
+            _QQAPI_GUILD_DOMAIN,
+            event_facts.parent_id,
         )
     return _build_qqapi_c2c_user_namespace(app_id)
-
-
-def _resolve_qqapi_scene_namespace(
-    app_id: str,
-    session: Session,
-    event_facts: _QQAPIEventFacts | None,
-    session_scene_type: SceneType,
-) -> str:
-    if event_facts is not None:
-        _validate_qqapi_event(app_id, session, event_facts, session_scene_type)
-        return _build_qqapi_scene_namespace(app_id)
-    if (
-        session_scene_type == SceneType.PRIVATE
-        and session.scene.parent is None
-        and session.scene.id == session.user.id
-    ):
-        return _build_qqapi_scene_namespace(app_id)
-    if session_scene_type == SceneType.GROUP and session.scene.parent is None:
-        return _build_qqapi_scene_namespace(app_id)
-    raise RefUnavailableError("unsupported QQAPI scene shape for persistent identity")
 
 
 def _build_qqapi_identity_policy(
@@ -428,27 +388,15 @@ def _build_qqapi_identity_policy(
     session: Session,
     event: Event | None,
 ) -> _IdentityPolicy:
-    event_facts = _resolve_qqapi_event_facts(event)
-    if event is not None and event_facts is None:
-        raise RefUnavailableError(
-            f"unsupported QQAPI event for persistent identity: {type(event)!r}"
-        )
+    event_facts = _resolve_qqapi_event_facts(event) if event is not None else None
+    scene_type, _ = _resolve_scene_type(session.scene.type)
     app_id = bot.self_id
+    _validate_qqapi_context(app_id, session, event_facts, scene_type)
 
-    def user_namespace(scene_type: SceneType) -> str:
-        return _resolve_qqapi_user_namespace(
-            app_id,
-            session,
-            event_facts,
-            scene_type,
-        )
+    def user_namespace() -> str:
+        return _resolve_qqapi_user_namespace(app_id, session, event_facts, scene_type)
 
-    def scene_namespace(scene_type: SceneType) -> str:
-        return _resolve_qqapi_scene_namespace(
-            app_id,
-            session,
-            event_facts,
-            scene_type,
-        )
+    def scene_namespace() -> str:
+        return _build_qqapi_scene_namespace(app_id)
 
     return _IdentityPolicy(user_namespace, scene_namespace)

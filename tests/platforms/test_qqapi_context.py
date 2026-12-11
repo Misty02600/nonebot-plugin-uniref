@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from nonebot.exception import SkippedException
 from nonebot_plugin_uninfo import (
     Scene,
     SceneType,
@@ -16,10 +17,12 @@ from nonebot_plugin_uniref import (
     SceneKind,
     SceneRef,
     UserRef,
+    get_parent_scene_ref,
     get_scene_ref,
     get_user_ref,
 )
 from nonebot_plugin_uniref._platforms.context import _get_ref_context
+from nonebot_plugin_uniref.params import _event_ref_context
 
 
 def _bot(app_id: str) -> Any:
@@ -155,7 +158,7 @@ def test_qqapi_rejects_invalid_c2c_user_shapes(
         parent_id=parent_id,
     )
 
-    with pytest.raises(RefUnavailableError, match="parentless C2C private scene"):
+    with pytest.raises(RefUnavailableError, match="unsupported QQAPI scene shape"):
         get_user_ref(_bot("app-1"), session)
 
 
@@ -165,6 +168,7 @@ def test_qqapi_rejects_invalid_c2c_user_shapes(
         (SceneType.PRIVATE, "user", "different", None),
         (SceneType.GROUP, "user", "group", "parent"),
         (SceneType.GUILD, "user", "guild", None),
+        (SceneType.CHANNEL_TEXT, "user", "channel", "guild"),
     ],
 )
 def test_qqapi_rejects_unsupported_scene_shapes(
@@ -173,6 +177,7 @@ def test_qqapi_rejects_unsupported_scene_shapes(
     scene_id: str,
     parent_id: str | None,
 ) -> None:
+    bot = _bot("app-1")
     session = _session(
         app_id="app-1",
         user_id=user_id,
@@ -182,7 +187,13 @@ def test_qqapi_rejects_unsupported_scene_shapes(
     )
 
     with pytest.raises(RefUnavailableError, match="unsupported QQAPI scene shape"):
-        get_scene_ref(_bot("app-1"), session)
+        get_scene_ref(bot, session)
+    with pytest.raises(RefUnavailableError, match="unsupported QQAPI scene shape"):
+        get_user_ref(bot, session)
+    with pytest.raises(RefUnavailableError, match="unsupported QQAPI scene shape"):
+        get_parent_scene_ref(bot, session)
+    with pytest.raises(SkippedException):
+        _event_ref_context(bot, session)
 
 
 def test_qqapi_group_member_rejects_ambiguous_group_authority() -> None:

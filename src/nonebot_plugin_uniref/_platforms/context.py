@@ -5,8 +5,8 @@ from nonebot.adapters import Bot, Event
 from nonebot_plugin_uninfo import SceneType, Session, SupportAdapter, SupportScope
 
 from ..exceptions import RefUnavailableError
-from ..refs import SceneKind, SceneRef, UserRef
-from ._types import _IdentityPolicy, _validate_value
+from ..refs import SceneRef, UserRef
+from ._types import _IdentityPolicy, _resolve_scene_type, _validate_value
 from ._validation import _validate_known_ref_id
 from .feishu import _build_feishu_identity_policy
 from .qqapi import _build_qqapi_identity_policy
@@ -14,15 +14,6 @@ from .telegram import (
     _TELEGRAM_NAMESPACE,
     _resolve_telegram_scene_namespace,
 )
-
-_SCENE_KINDS = {
-    SceneType.PRIVATE: SceneKind.PRIVATE,
-    SceneType.GROUP: SceneKind.GROUP,
-    SceneType.GUILD: SceneKind.GUILD,
-    SceneType.CHANNEL_TEXT: SceneKind.CHANNEL_TEXT,
-    SceneType.CHANNEL_CATEGORY: SceneKind.CHANNEL_CATEGORY,
-    SceneType.CHANNEL_VOICE: SceneKind.CHANNEL_VOICE,
-}
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +78,9 @@ def _validate_source(bot: Bot, session: Session) -> _IdentitySourceRule:
         session.self_id,
         "Uninfo session self_id",
     )
+    if bot_self_id != session_self_id:
+        raise ValueError("Bot does not match the Uninfo session")
+
     adapter = _validate_value(
         session.adapter.value
         if isinstance(session.adapter, SupportAdapter)
@@ -103,10 +97,6 @@ def _validate_source(bot: Bot, session: Session) -> _IdentitySourceRule:
         else session.scope,
         "Uninfo session scope",
     )
-
-    if bot_self_id != session_self_id:
-        raise ValueError("Bot does not match the Uninfo session")
-
     rule = _VERIFIED_IDENTITY_SOURCES.get((adapter, upstream_scope))
     if rule is None:
         raise RefUnavailableError(
@@ -127,16 +117,6 @@ def _validate_event_source(event: Event | None, source: _IdentitySourceRule) -> 
     ):
         return
     raise ValueError("Event does not match the Bot and Uninfo session source")
-
-
-def _resolve_scene_type(scene_type: SceneType) -> tuple[SceneType, SceneKind]:
-    try:
-        uninfo_scene_type = SceneType(scene_type)
-        return uninfo_scene_type, _SCENE_KINDS[uninfo_scene_type]
-    except (KeyError, ValueError) as error:
-        raise RefUnavailableError(
-            f"unsupported Uninfo scene type: {scene_type!r}"
-        ) from error
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,16 +154,15 @@ class _RefContext:
             return None
 
         parent_scene_type, parent_type = _resolve_scene_type(parent.type)
+        current_scene = self.scene_ref
         if self._source.scene_namespace_resolver is None:
-            current = self.scene_ref
-            namespace, parent_id = current.namespace, parent.id
+            namespace = current_scene.namespace
         else:
             namespace = self._source.scene_namespace_resolver(
                 self._session,
                 parent_scene_type,
             )
-            parent_id = parent.id
-        ref = SceneRef(namespace=namespace, type=parent_type, id=parent_id)
+        ref = SceneRef(namespace=namespace, type=parent_type, id=parent.id)
         _validate_known_ref_id(ref)
         return ref
 
@@ -193,12 +172,11 @@ class _RefContext:
         平台规则会把 ``user_id`` 放入当前 ID 的有效范围。调用方仍负责保证它
         确实来自当前 family；本方法不验证对应实体是否存在。
         """
-        if self._policy is None:
-            namespace = self._source.namespace
-        else:
-            scene_type, _ = _resolve_scene_type(self._session.scene.type)
-            namespace = self._policy.user_namespace(scene_type)
-
+        namespace = (
+            self._source.namespace
+            if self._policy is None
+            else self._policy.user_namespace()
+        )
         ref = UserRef(namespace=namespace, id=user_id)
         _validate_known_ref_id(ref)
         return ref
@@ -212,7 +190,7 @@ class _RefContext:
                 scene_type,
             )
         elif self._policy is not None:
-            namespace = self._policy.scene_namespace(scene_type)
+            namespace = self._policy.scene_namespace()
         else:
             namespace = self._source.namespace
 

@@ -22,6 +22,7 @@ from nonebot_plugin_uniref import (
     SceneKind,
     SceneRef,
     UserRef,
+    get_parent_scene_ref,
     get_scene_ref,
     get_user_ref,
 )
@@ -218,7 +219,7 @@ def test_qq_channel_message_produces_guild_user_and_app_scene_refs(
         namespace="QQAPI:app-1:guild:guild-1",
         id="mentioned-user",
     )
-    assert _get_ref_context(bot, session, event).parent_scene_ref == SceneRef(
+    assert get_parent_scene_ref(bot, session, event) == SceneRef(
         namespace="QQAPI:app-1",
         type=SceneKind.GUILD,
         id="guild-1",
@@ -231,8 +232,12 @@ def test_qq_channel_message_produces_guild_user_and_app_scene_refs(
     )
     with pytest.raises(RefUnavailableError, match="unsupported QQAPI scene shape"):
         get_scene_ref(bot, session)
-    with pytest.raises(RefUnavailableError, match="parentless C2C private scene"):
+    with pytest.raises(RefUnavailableError, match="unsupported QQAPI scene shape"):
         get_user_ref(bot, session)
+    with pytest.raises(RefUnavailableError, match="unsupported QQAPI scene shape"):
+        get_parent_scene_ref(bot, session)
+    with pytest.raises(SkippedException):
+        _event_ref_context(bot, session)
 
 
 def test_qq_channel_user_identity_is_shared_by_subchannels_but_not_guilds() -> None:
@@ -263,6 +268,10 @@ def test_qq_channel_message_subclass_is_not_implicitly_supported() -> None:
 
     with pytest.raises(RefUnavailableError, match="unsupported QQAPI event"):
         get_scene_ref(bot, session, event)
+    with pytest.raises(RefUnavailableError, match="unsupported QQAPI event"):
+        get_parent_scene_ref(bot, session, event)
+    with pytest.raises(SkippedException):
+        _event_ref_context(bot, session, event)
 
 
 @pytest.mark.parametrize(
@@ -350,12 +359,12 @@ def test_qq_channel_lifecycle_event_remains_rejected() -> None:
 
 
 @pytest.mark.parametrize(
-    ("chat_type", "event_fields", "expected_user_id", "expected_scene"),
+    ("chat_type", "event_fields", "expected_user", "expected_scene"),
     [
         (
             2,
             {"user_openid": "user-openid"},
-            "user-openid",
+            UserRef(namespace="QQAPI:app-1:c2c", id="user-openid"),
             SceneRef(
                 namespace="QQAPI:app-1",
                 type=SceneKind.PRIVATE,
@@ -368,7 +377,7 @@ def test_qq_channel_lifecycle_event_remains_rejected() -> None:
                 "group_openid": "group-openid",
                 "group_member_openid": "member-openid",
             },
-            "member-openid",
+            UserRef(namespace="QQAPI:app-1:group:group-openid", id="member-openid"),
             SceneRef(
                 namespace="QQAPI:app-1",
                 type=SceneKind.GROUP,
@@ -383,7 +392,7 @@ def test_qq_channel_lifecycle_event_remains_rejected() -> None:
                 "channel_id": "channel-1",
                 "data": {"resolved": {"user_id": "guild-user-1"}},
             },
-            "guild-user-1",
+            UserRef(namespace="QQAPI:app-1:guild:guild-1", id="guild-user-1"),
             SceneRef(
                 namespace="QQAPI:app-1",
                 type=SceneKind.CHANNEL_TEXT,
@@ -395,7 +404,7 @@ def test_qq_channel_lifecycle_event_remains_rejected() -> None:
 def test_qq_interaction_real_event_uses_same_verified_domains(
     chat_type: int,
     event_fields: dict[str, Any],
-    expected_user_id: str,
+    expected_user: UserRef,
     expected_scene: SceneRef,
 ) -> None:
     bot = _bot("app-1")
@@ -414,23 +423,9 @@ def test_qq_interaction_real_event_uses_same_verified_domains(
 
     session = _fetch_session(bot, event)
 
-    assert session.user.id == expected_user_id
+    assert session.user.id == expected_user.id
+    assert get_user_ref(bot, session, event) == expected_user
     assert get_scene_ref(bot, session, event) == expected_scene
-    if chat_type == 2:
-        assert get_user_ref(bot, session, event) == UserRef(
-            namespace="QQAPI:app-1:c2c",
-            id="user-openid",
-        )
-    elif chat_type == 1:
-        assert get_user_ref(bot, session, event) == UserRef(
-            namespace="QQAPI:app-1:group:group-openid",
-            id="member-openid",
-        )
-    else:
-        assert get_user_ref(bot, session, event) == UserRef(
-            namespace="QQAPI:app-1:guild:guild-1",
-            id="guild-user-1",
-        )
 
 
 def test_qq_interaction_rejects_mismatched_application_id() -> None:
@@ -452,3 +447,58 @@ def test_qq_interaction_rejects_mismatched_application_id() -> None:
 
     with pytest.raises(ValueError, match="application_id"):
         get_scene_ref(bot, session, event)
+    with pytest.raises(ValueError, match="application_id"):
+        get_parent_scene_ref(bot, session, event)
+    with pytest.raises(ValueError, match="application_id"):
+        _event_ref_context(bot, session, event)
+
+
+def test_qq_parent_scene_ref_rejects_conflicting_event_without_parent() -> None:
+    bot = _bot("app-1")
+    c2c_session = _fetch_session(bot, _c2c_event("message-1", "user-openid"))
+    channel_event = _channel_event(MessageCreateEvent, "message-2")
+
+    assert c2c_session.scene.parent is None
+    with pytest.raises(ValueError, match="event facts do not match"):
+        get_parent_scene_ref(bot, c2c_session, channel_event)
+    with pytest.raises(ValueError, match="event facts do not match"):
+        _event_ref_context(bot, c2c_session, channel_event)
+
+
+@pytest.mark.parametrize(
+    ("chat_type", "scene", "message"),
+    [
+        (0, "c2c", "unsupported QQAPI channel interaction scene"),
+        (99, "button", "unsupported QQAPI interaction chat_type"),
+    ],
+)
+def test_qq_interaction_rejects_unsupported_scene_or_chat_type(
+    chat_type: int,
+    scene: str,
+    message: str,
+) -> None:
+    bot = _bot("app-1")
+    event = InteractionCreateEvent.model_validate(
+        {
+            "id": "interaction-1",
+            "type": 11,
+            "version": 1,
+            "timestamp": "2026-08-21T00:00:00+08:00",
+            "scene": scene,
+            "chat_type": chat_type,
+            "guild_id": "guild-1",
+            "channel_id": "channel-1",
+            "application_id": "app-1",
+            "data": {"resolved": {"user_id": "guild-user-1"}},
+        }
+    )
+    session = _fetch_session(bot, event)
+
+    with pytest.raises(RefUnavailableError, match=message):
+        get_user_ref(bot, session, event)
+    with pytest.raises(RefUnavailableError, match=message):
+        get_scene_ref(bot, session, event)
+    with pytest.raises(RefUnavailableError, match=message):
+        get_parent_scene_ref(bot, session, event)
+    with pytest.raises(SkippedException):
+        _event_ref_context(bot, session, event)

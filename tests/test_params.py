@@ -1,10 +1,13 @@
 import asyncio
 from types import SimpleNamespace
-from typing import Annotated, Any, get_args, get_origin
+from typing import Any
 
 import nonebot
 import pytest
 from nonebot.adapters import Adapter, Bot, Event, Message, MessageSegment
+from nonebot.adapters.onebot.v11 import Adapter as OneBotV11Adapter
+from nonebot.adapters.onebot.v11 import Bot as OneBotV11Bot
+from nonebot.adapters.onebot.v11.event import PrivateMessageEvent
 from nonebot.dependencies import Dependent
 from nonebot.exception import SkippedException
 from nonebot.matcher import Matcher
@@ -18,7 +21,7 @@ from nonebot_plugin_uninfo import (
     User,
 )
 
-from nonebot_plugin_uniref import RefContext
+from nonebot_plugin_uniref import RefContext, SceneKind, SceneRef, UserRef
 from nonebot_plugin_uniref.params import _event_ref_context
 
 
@@ -48,19 +51,41 @@ def _session(
     )
 
 
-def test_ref_context_alias_declares_cached_dependency() -> None:
-    assert get_origin(RefContext) is Annotated
-    context_type, depends = get_args(RefContext)
-    for name in (
-        "user_ref",
-        "scene_ref",
-        "parent_scene_ref",
-        "build_user_ref",
-        "build_scene_ref",
-    ):
-        assert hasattr(context_type, name)
-    assert depends.dependency is _event_ref_context
-    assert depends.use_cache is True
+def test_ref_context_dependency_injects_refs_for_supported_event() -> None:
+    captured: dict[str, object] = {}
+
+    async def handler(refs: RefContext) -> None:
+        captured["user"] = refs.user_ref
+        captured["scene"] = refs.scene_ref
+
+    dependent = Dependent.parse(
+        call=handler,
+        allow_types=Matcher.HANDLER_PARAM_TYPES,
+    )
+    bot = OneBotV11Bot(OneBotV11Adapter(nonebot.get_driver()), "10000")
+    event = PrivateMessageEvent.model_validate(
+        {
+            "time": 1,
+            "self_id": 10000,
+            "post_type": "message",
+            "sub_type": "friend",
+            "user_id": 12345,
+            "message_type": "private",
+            "message_id": 1,
+            "message": [],
+            "original_message": [],
+            "raw_message": "",
+            "font": 0,
+            "sender": {"user_id": 12345, "nickname": "user"},
+        }
+    )
+
+    asyncio.run(dependent(bot=bot, event=event, state={}))
+
+    assert captured == {
+        "user": UserRef("QQClient", "12345"),
+        "scene": SceneRef("QQClient", SceneKind.PRIVATE, "12345"),
+    }
 
 
 def test_ref_context_dependency_skips_unavailable_context() -> None:

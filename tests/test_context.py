@@ -72,8 +72,6 @@ def test_plain_context_builds_current_and_explicit_refs() -> None:
         namespace="QQClient", type=SceneKind.GROUP, id="456"
     )
     refs = _get_ref_context(bot, session)
-    assert refs.user_ref == get_user_ref(bot, session)
-    assert refs.scene_ref == get_scene_ref(bot, session)
     assert refs.build_user_ref("789") == UserRef(
         namespace="QQClient",
         id="789",
@@ -85,13 +83,8 @@ def test_plain_context_builds_current_and_explicit_refs() -> None:
     )
 
 
-def test_ref_context_returns_none_for_missing_parent_scene() -> None:
-    bot = _bot("bot-1")
-    session = _session()
-    refs = _get_ref_context(bot, session)
-
-    assert refs.parent_scene_ref is None
-    assert get_parent_scene_ref(bot, session) is None
+def test_parent_scene_ref_is_none_without_parent() -> None:
+    assert get_parent_scene_ref(_bot("bot-1"), _session()) is None
 
 
 @pytest.mark.parametrize(
@@ -107,16 +100,13 @@ def test_parent_scene_ref_rejects_unrepresentable_existing_parent(
     error: type[Exception],
     message: str,
 ) -> None:
-    refs = _get_ref_context(
-        _bot("bot-1"),
-        _session(
-            parent_scene_id=parent_id,
-            parent_scene_type=parent_type,
-        ),
+    session = _session(
+        parent_scene_id=parent_id,
+        parent_scene_type=parent_type,
     )
 
     with pytest.raises(error, match=message):
-        _ = refs.parent_scene_ref
+        get_parent_scene_ref(_bot("bot-1"), session)
 
 
 def test_ref_context_validates_required_ids_and_current_scene_type() -> None:

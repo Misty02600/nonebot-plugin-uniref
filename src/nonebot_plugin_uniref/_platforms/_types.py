@@ -55,8 +55,9 @@ def _resolve_scene_type(scene_type: SceneType) -> tuple[SceneType, SceneKind]:
 
 @dataclass(frozen=True, slots=True)
 class _IdentityPolicy:
-    user_namespace: Callable[[SceneType], str]
-    scene_namespace: Callable[[SceneType], str]
+    # 仅作用于当前 Session 场景；parent 场景不经过 policy。
+    user_namespace: Callable[[], str]
+    scene_namespace: Callable[[], str]
 
 
 @dataclass(frozen=True, slots=True)

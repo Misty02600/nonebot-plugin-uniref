@@ -9,7 +9,12 @@ from nonebot_plugin_uninfo import SceneType, Session
 
 from ..exceptions import RefUnavailableError
 from ..refs import SceneKind, SceneRef, UserRef
-from ._types import _IdentityPolicy, _TargetRoute, _validate_value
+from ._types import (
+    _IdentityPolicy,
+    _resolve_scene_type,
+    _TargetRoute,
+    _validate_value,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -172,34 +177,16 @@ def _validate_feishu_event(
         raise ValueError("Feishu event facts do not match the Uninfo session shape")
 
 
-def _resolve_feishu_user_namespace(
+def _validate_feishu_context(
     app_id: str,
     session: Session,
     event_facts: _FeishuEventFacts | None,
     scene_type: SceneType,
-) -> str:
+) -> None:
     if event_facts is not None:
         _validate_feishu_event(app_id, session, event_facts, scene_type)
-    elif (
-        scene_type not in (SceneType.PRIVATE, SceneType.GROUP)
-        or session.scene.parent is not None
-        or (scene_type == SceneType.PRIVATE and session.scene.id != session.user.id)
-    ):
-        raise RefUnavailableError(
-            "unsupported Feishu scene shape for persistent user identity"
-        )
-    return _build_feishu_app_namespace(app_id)
-
-
-def _resolve_feishu_scene_namespace(
-    app_id: str,
-    session: Session,
-    event_facts: _FeishuEventFacts | None,
-    scene_type: SceneType,
-) -> str:
-    if event_facts is not None:
-        _validate_feishu_event(app_id, session, event_facts, scene_type)
-    elif (
+        return
+    if (
         scene_type not in (SceneType.PRIVATE, SceneType.GROUP)
         or session.scene.parent is not None
         or (scene_type == SceneType.PRIVATE and session.scene.id != session.user.id)
@@ -207,10 +194,6 @@ def _resolve_feishu_scene_namespace(
         raise RefUnavailableError(
             "unsupported Feishu scene shape for persistent identity"
         )
-
-    if scene_type == SceneType.PRIVATE:
-        return _build_feishu_app_namespace(app_id)
-    return _FEISHU_NAMESPACE_PREFIX
 
 
 def _build_feishu_identity_policy(
@@ -224,22 +207,16 @@ def _build_feishu_identity_policy(
         raise RefUnavailableError(
             f"unsupported Feishu event for persistent identity: {type(event)!r}"
         )
+    scene_type, _ = _resolve_scene_type(session.scene.type)
     app_id = bot.self_id
+    _validate_feishu_context(app_id, session, event_facts, scene_type)
 
-    def user_namespace(scene_type: SceneType) -> str:
-        return _resolve_feishu_user_namespace(
-            app_id,
-            session,
-            event_facts,
-            scene_type,
-        )
+    def user_namespace() -> str:
+        return _build_feishu_app_namespace(app_id)
 
-    def scene_namespace(scene_type: SceneType) -> str:
-        return _resolve_feishu_scene_namespace(
-            app_id,
-            session,
-            event_facts,
-            scene_type,
-        )
+    def scene_namespace() -> str:
+        if scene_type == SceneType.PRIVATE:
+            return _build_feishu_app_namespace(app_id)
+        return _FEISHU_NAMESPACE_PREFIX
 
     return _IdentityPolicy(user_namespace, scene_namespace)
