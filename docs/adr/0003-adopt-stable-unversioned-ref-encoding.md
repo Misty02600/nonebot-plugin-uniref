@@ -8,14 +8,14 @@
 
 ## 决定
 
-`encode_ref()` 与 `decode_ref()` 采用无品牌前缀、无数字版本号的唯一规范 grammar：
+`UserRef` / `SceneRef` 的 `.encode()` 与 `.decode()` 采用无品牌前缀、无数字版本号的唯一规范 grammar：
 
 ```text
 user:<percent-encoded namespace>:<percent-encoded id>
 scene:<percent-encoded namespace>:<percent-encoded type>:<percent-encoded id>
 ```
 
-`user` / `scene` 为未编码实体 kind，其余组件按 strict UTF-8 做唯一规范百分号编码；`decode_ref()` 严格拒绝未知 kind、字段数不符、空组件、无效 UTF-8 和同值的非规范编码，确保同一 Ref 只有一个规范字符串键。
+`user` / `scene` 为未编码实体 kind，其余组件按 strict UTF-8 做唯一规范百分号编码；`UserRef.decode()` 与 `SceneRef.decode()` 严格拒绝不匹配或未知 kind、字段数不符、空组件、无效 UTF-8 和同值的非规范编码，确保同一 Ref 只有一个规范字符串键。
 
 ## 放弃的方案
 
@@ -25,5 +25,5 @@ scene:<percent-encoded namespace>:<percent-encoded type>:<percent-encoded id>
 ## 代价与约束
 
 - 普通版本升级不得改写既有 kind 的 grammar 或已生成 namespace；新增能力只能通过新 namespace 或新 kind 扩展，真正的格式破坏必须作为 breaking release 显式处理。
-- `decode_ref()` 成功仅表示语法规范，不代表数据来源认证，调用方仍需在自身 schema 中明确字段归属。
-- 关键落地位置：`src/nonebot_plugin_uniref/codec.py`
+- `UserRef.decode()` / `SceneRef.decode()` 成功仅表示语法规范，不代表数据来源认证，调用方仍需在自身 schema 中明确字段归属。
+- 关键落地位置：`src/nonebot_plugin_uniref/refs.py`

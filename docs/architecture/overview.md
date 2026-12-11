@@ -10,7 +10,7 @@
 flowchart TD
     Event["Adapter Event + Uninfo Session"] --> Context["来源审计与上下文 (RefContext)"]
     Context --> Ref["实体值对象 (UserRef / SceneRef)"]
-    Ref -->|"持久化编解码"| Codec["规范 Codec (encode_ref / decode_ref)"]
+    Ref -->|"持久化编解码"| Codec["规范 Codec (.encode / .decode)"]
     Ref -->|"派生发送地址"| Target["Alconna Target (ref_to_target)"]
     Codec --> Storage["业务插件存储"]
 ```
@@ -23,16 +23,16 @@ flowchart TD
 |---|---|---|---|
 | `UserRef(namespace, id)` | 身份命名空间内的用户引用 | 不可变值对象，不绑定运行时 Bot；同一真人在不同 namespace 可有不同 Ref | `src/nonebot_plugin_uniref/refs.py` |
 | `SceneRef(namespace, type, id)` | 命名空间内的场景引用 | `type` 为封闭枚举 `SceneKind`；`id` 是场景自身规范 ID，必要局部父坐标放入 `namespace` | `src/nonebot_plugin_uniref/refs.py` |
-| `RefContext` | 单一 NoneBot 依赖注入上下文 | 提供 `user_ref` / `scene_ref` / `parent_scene_ref` 与 `build_*_ref(id)`；上下文无法建立时 DI 跳过 Handler，建立后异常照常抛出 | `src/nonebot_plugin_uniref/params.py` |
-| `get_user_ref` / `get_scene_ref` / `get_parent_scene_ref` | 非 DI 的显式 Session 提取函数 | 无法证明稳定身份抛 `RefUnavailableError`；无直接 parent 时返回 `None` | `src/nonebot_plugin_uniref/params.py` |
-| `encode_ref` / `decode_ref` | 规范字符串编解码 | `user:<ns>:<id>` 与 `scene:<ns>:<type>:<id>`；严格拒绝畸形、未知 kind 与非规范百分号编码 | `src/nonebot_plugin_uniref/codec.py` |
+| `RefContext` | 单一 NoneBot 依赖注入上下文 | 提供 `user_ref` / `scene_ref` / `parent_scene_ref` 与 `build_*_ref(id)`；构造期遇 `RefUnavailableError`（未验证来源或不支持的事件/场景/Bot 配置）转为 `SkippedException` 跳过 Handler，`Bot`/`Session`/`Event` 事实矛盾（`ValueError`）及注入后异常照常抛出 | `src/nonebot_plugin_uniref/params.py` |
+| `get_user_ref` / `get_scene_ref` / `get_parent_scene_ref` | 非 DI 的显式 Session 提取函数 | 无法证明稳定身份抛 `RefUnavailableError`，字段无效或 `Bot`/`Session`/`Event` 事实矛盾抛 `ValueError`；无直接 parent 时返回 `None` | `src/nonebot_plugin_uniref/params.py` |
+| `UserRef` / `SceneRef` `.encode()` / `.decode()` | 规范字符串编解码 | `user:<ns>:<id>` 与 `scene:<ns>:<type>:<id>`；严格拒绝跨 kind、畸形与非规范百分号编码 | `src/nonebot_plugin_uniref/refs.py` |
 | `ref_to_target(ref, bot=?)` | 从可发送 Ref 派生 Alconna `Target` | 不发网络请求、不保证可达；不支持目标抛 `TargetUnavailableError`（`SerializeFailed` 子类） | `src/nonebot_plugin_uniref/alconna.py` |
 
 ## 逻辑组件与职责边界
 
 | 逻辑组件 | 职责边界 | 核心源码位置 |
 |---|---|---|
-| 值模型与规范编解码 | 定义 `UserRef`、`SceneRef`、`SceneKind` 及唯一可逆字符串格式；不做平台白名单校验 | `refs.py`、`codec.py` |
+| 值模型与规范编解码 | 定义 `UserRef`、`SceneRef`、`SceneKind` 及唯一可逆字符串格式；不做平台白名单校验 | `refs.py` |
 | 上下文与平台规则 | 校验 `bot.self_id == session.self_id`、按 `(adapter, scope)` 分派平台策略，并只在 Uninfo 丢失 provenance 时读取已审计的原始 Event；按持久化平台分文件，不提供动态注册表 | `params.py`、`_platforms/` |
 | Alconna 路由桥接 | 将受支持的 Ref 解析为私有 `_TargetRoute` 并组装 `Target`，显式 Bot 或 App-local namespace 通过 selector 严格约束候选 Bot | `alconna.py`、`_platforms/` |
 

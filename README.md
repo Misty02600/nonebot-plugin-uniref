@@ -40,6 +40,11 @@ pip install nonebot-plugin-uniref
 ### 从事件上下文获取和构造 Ref
 
 ```python
+from nonebot import require
+
+require("nonebot_plugin_alconna")
+require("nonebot_plugin_uniref")
+
 from nonebot_plugin_alconna import At, UniMsg
 from nonebot_plugin_uniref import RefContext
 
@@ -48,8 +53,12 @@ from nonebot_plugin_uniref import RefContext
 async def handle(message: UniMsg, refs: RefContext):
     user = refs.user_ref
     scene = refs.scene_ref
+
+    # 获取被 At 用户的 UserRef
     user_ids = [at.target for at in message[At] if at.flag == "user"]
     users = [refs.build_user_ref(user_id) for user_id in user_ids]
+
+    # 有父场景时优先取父场景作为数据场景键
     data_scene = refs.parent_scene_ref or scene
 ```
 
@@ -58,22 +67,24 @@ async def handle(message: UniMsg, refs: RefContext):
 ### 编码与恢复 Ref
 
 ```python
-from nonebot_plugin_uniref import UserRef, decode_ref, encode_ref
+from nonebot_plugin_uniref import UserRef
 
 ref = UserRef(namespace="QQClient", id="123")
-value = encode_ref(ref)
+value = ref.encode()
 
 assert value == "user:QQClient:123"
-assert decode_ref(value) == ref
+assert UserRef.decode(value) == ref
 ```
 
 ### 构造 Alconna Target
 
 ```python
-from nonebot_plugin_uniref import decode_ref, ref_to_target
+from nonebot_plugin_alconna import UniMessage
+from nonebot_plugin_uniref import SceneRef, ref_to_target
 
-ref = decode_ref("scene:QQClient:group:456")
-target = ref_to_target(ref, bot=bot)
+ref = SceneRef.decode("scene:QQClient:group:456")
+target = ref_to_target(ref)  # 指定发送账号时传入 bot=bot
+await UniMessage("hello").send(target=target)
 ```
 
 ## 模型定义
@@ -93,21 +104,37 @@ target = ref_to_target(ref, bot=bot)
 | `type`      | `SceneKind` | UniRef 定义的场景种类      |
 | `id`        | str         | 场景 ID                    |
 
-`SceneKind` 包含 `private`、`group`、`guild`、`channel_text`、`channel_category` 和 `channel_voice`。
-
+`SceneKind` 对应 Uninfo 的 `SceneType`，包含 `private`、`group`、`guild`、`channel_text`、`channel_category` 和 `channel_voice`。
 
 ## 支持的 Adapter
 
-`{...}` 表示决定 ID 有效范围的平台值；`id=` 后是被引用实体自身的 `Ref.id`。namespace 表达平台空间、
-签发方、ID family，以及无法由其他字段表达的必要局部作用域。
+### `UserRef`
 
-| 已验证 Adapter / 场景 | UserRef：namespace；ID                                        | SceneRef：namespace；type；ID                                                          |
-| --------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| OneBot V11、Milky     | `QQClient`；id=QQ 号                                          | `QQClient`；`private`：QQ 号；`group`：群号                                            |
-| Telegram              | `Telegram`；id=User ID                                        | `private`、`group`：`Telegram`；id=Chat ID；`channel_text`：`Telegram:{Chat ID}`；id=Thread ID |
-| Discord               | `Discord`；id=User Snowflake                                  | `Discord`；`private`、`guild`、Channel；id=Snowflake                                   |
-| QQ C2C                | `QQAPI:{QQ AppID}:c2c`；id=`user_openid`                      | `QQAPI:{QQ AppID}`；`private`；id=`user_openid`                                        |
-| QQ 群聊               | `QQAPI:{QQ AppID}:group:{group_openid}`；id=`member_openid`   | `QQAPI:{QQ AppID}`；`group`；id=`group_openid`                                         |
-| QQ 公开文字子频道     | `QQAPI:{QQ AppID}:guild:{guild_id}`；id=频道用户 ID           | `QQAPI:{QQ AppID}`；`channel_text`；id=`channel_id`                                    |
-| 飞书私聊              | `Feishu:{Feishu AppID}`；id=`open_id`                         | 同 namespace；`private`；id=`open_id`                                                  |
-| 飞书群聊              | `Feishu:{Feishu AppID}`；id=`open_id`                         | `Feishu`；`group`；id=`chat_id`                                                        |
+| Adapter / 场景    | `namespace`                          | `id`            |
+| ----------------- | ------------------------------------ | --------------- |
+| OneBot V11、Milky | `QQClient`                           | QQ 号           |
+| Telegram          | `Telegram`                           | User ID         |
+| Discord           | `Discord`                            | User Snowflake  |
+| QQ C2C            | `QQAPI:<AppID>:c2c`                  | `user_openid`   |
+| QQ 群聊           | `QQAPI:<AppID>:group:<group_openid>` | `member_openid` |
+| QQ 公开文字子频道 | `QQAPI:<AppID>:guild:<guild_id>`     | 频道用户 ID     |
+| 飞书（国内版）    | `Feishu:<AppID>`                     | `open_id`       |
+| Lark（海外版）    | `Lark:<AppID>`                       | `open_id`       |
+
+### `SceneRef`
+
+| Adapter / 场景     | `namespace`          | `type`                        | `id`           |
+| ------------------ | -------------------- | ----------------------------- | -------------- |
+| OneBot V11、Milky  | `QQClient`           | `private` / `group`           | QQ 号 / 群号   |
+| Telegram           | `Telegram`           | `private` / `group`           | Chat ID        |
+| Telegram Topic     | `Telegram:<chat_id>` | `channel_text`                | Thread ID      |
+| Discord            | `Discord`            | `private` / `guild` / Channel | Snowflake      |
+| QQ C2C             | `QQAPI:<AppID>`      | `private`                     | `user_openid`  |
+| QQ 群聊            | `QQAPI:<AppID>`      | `group`                       | `group_openid` |
+| QQ 公开文字子频道  | `QQAPI:<AppID>`      | `channel_text`                | `channel_id`   |
+| 飞书（国内版）私聊 | `Feishu:<AppID>`     | `private`                     | `open_id`      |
+| 飞书（国内版）群聊 | `Feishu`             | `group`                       | `chat_id`      |
+| Lark（海外版）私聊 | `Lark:<AppID>`       | `private`                     | `open_id`      |
+| Lark（海外版）群聊 | `Lark`               | `group`                       | `chat_id`      |
+
+> 注：Telegram Topic 与 QQ 公开文字子频道的 `parent_scene_ref` 类型均为 `guild`，分别对应 `Telegram` + Chat ID 与 `QQAPI:<AppID>` + `guild_id`（不可用于 `ref_to_target`）。

@@ -45,12 +45,13 @@ UniRef 的 wheel 元数据不直接声明具体 Adapter；平台事件类只在�
 | Uninfo 来源与事件形状 | UserRef | SceneRef | 持久化 namespace | 当前边界 |
 |---|---|---|---|---|
 | `OneBot V11` / `Milky` × `QQClient` | QQ 号 | 私聊使用对方 QQ 号；群聊使用群号 | `QQClient` | 两种来源生成相同 Ref；Adapter 与 Bot 不加入身份 |
-| `Telegram` × `Telegram` | Telegram User ID | 私聊、群聊使用 User/Chat ID；channel_text 使用 Thread ID | User、私聊、群聊使用 `Telegram`；Topic 使用 `Telegram:<Chat ID>` | Uninfo 0.11.1 的 Forum Topic 消息与编辑事件提供完整 parent + thread；UniRef 不从 raw Event 修正其他 Session 形状 |
+| `Telegram` × `Telegram` | Telegram User ID | 私聊、群聊使用 User/Chat ID；channel_text 使用 Thread ID（`parent_scene_ref` 为 `guild` + Chat ID） | User、私聊、群聊及 Topic 父场景使用 `Telegram`；Topic 使用 `Telegram:<Chat ID>` | Uninfo 0.11.1 的 Forum Topic 消息与编辑事件提供完整 parent + thread；UniRef 不从 raw Event 修正其他 Session 形状 |
 | `Discord` × `Discord` | Discord User Snowflake | Guild、Channel 使用各自 Snowflake；Uninfo 私聊使用 User ID | `Discord` | Snowflake 可直接使用；parent 只作为拓扑 |
 | `QQ` × `QQAPI` C2C | `user_openid` | private Scene 使用同一个 `user_openid` | User 使用 `QQAPI:<QQ AppID>:c2c`；Scene 使用 `QQAPI:<QQ AppID>` | 要求无 parent 且 `scene.id == user.id`；AppID 参与相等性 |
 | `QQ` × `QQAPI` 群聊 | `member_openid` | group Scene 使用 `group_openid` | User 使用 `QQAPI:<QQ AppID>:group:<group_openid>`；Scene 使用 `QQAPI:<QQ AppID>` | UserRef 按 App 与群隔离且不可转为 Target；Scene 按 App 隔离 |
-| `QQ` × `QQAPI` 公开文字子频道 | `author.id / resolved.user_id` | channel_text Scene 使用 `channel_id` | User 使用 `QQAPI:<QQ AppID>:guild:<guild_id>`；Scene 使用 `QQAPI:<QQ AppID>` | 只接受普通/At 消息与 `chat_type=0, scene=guild` 按钮；相同 Guild 的不同子频道共享 UserRef |
-| `Feishu` × `Feishu` 国内版消息 | `sender_id.open_id` | 私聊使用同一个 `open_id`；群聊使用 `chat_id` | User/private Scene 使用 `Feishu:<Feishu AppID>`；group Scene 使用 `Feishu` | 只接受 `is_lark=False` 的普通私聊/群聊消息；Lark 明确拒绝 |
+| `QQ` × `QQAPI` 公开文字子频道 | `author.id / resolved.user_id` | channel_text Scene 使用 `channel_id`（`parent_scene_ref` 为 `guild` + `guild_id`） | User 使用 `QQAPI:<QQ AppID>:guild:<guild_id>`；Scene（含 `parent_scene_ref`）使用 `QQAPI:<QQ AppID>` | 只接受普通/At 消息与 `chat_type=0, scene=guild` 按钮；相同 Guild 的不同子频道共享 UserRef |
+| `Feishu` × `Feishu` 飞书国内版消息 | `sender_id.open_id` | 私聊使用同一个 `open_id`；群聊使用 `chat_id` | User/private Scene 使用 `Feishu:<Feishu AppID>`；group Scene 使用 `Feishu` | 只接受 `is_lark=False` 且未设置自定义 `api_base` 的普通私聊/群聊消息 |
+| `Feishu` × `Feishu` Lark 海外版消息 | `sender_id.open_id` | 私聊使用同一个 `open_id`；群聊使用 `chat_id` | User/private Scene 使用 `Lark:<Lark AppID>`；group Scene 使用 `Lark` | 只接受 `is_lark=True` 且未设置自定义 `api_base` 的普通私聊/群聊消息；与国内版 `Feishu` 命名空间隔离 |
 
 ### QQ 官方身份与持久化边界
 
@@ -67,20 +68,9 @@ Bot 在不同群里看到同一用户的 `member_openid` 也不同。因此 QQ �
 用户要求或终止使用机器人时应按规范删除相关数据。UniRef 只负责身份值，不替业务完成同意、保留期限或
 删除流程。
 
-QQAPI namespace 不携带数字版本。Scene 的场景种类已经在 `SceneRef.type` 中，所以三个已支持 Scene 共用
-`QQAPI:<QQ AppID>`；UserRef 没有对应类型字段，C2C、群成员与频道用户又是三套不可比较的 ID，因此其
-namespace 保留 `c2c` / `group` / `guild`。群成员的 `member_openid` 只在具体群内有效，频道用户 ID 只在
-具体 Guild 内有效，所以对应 `group_openid` / `guild_id` 也进入 UserRef namespace；这两个局部作用域值为
-避免 namespace 分隔歧义而拒绝冒号。`Ref.id` 仍分别是 `member_openid` 与频道用户 ID。`encode_ref()` 把
-完整 namespace 和 id 各作为一个字段规范编码一次。调用者不应自行
-拆分或拼接内部组件。其他尚未支持的组合或事件形状抛出 `RefUnavailableError`。`RefContext` 本身因缺少
-Session 或来源未验证而无法建立时，依赖注入会跳过当前 Handler；成功注入后的属性、构造方法和直接函数
-保留异常。这些情况包括 Guild
-根场景、频道私信与
-其他 QQ 频道事件，以及同一个 `Discord` 或
-`QQClient` scope 经 Satori、OneBot V12、Mirai 等尚未验证 Adapter 提供的情况。Kritor 已停止维护，明确不在
-支持范围内。频道 Session 若没有
-原始 Event 也继续拒绝，因为仅凭 Uninfo 外形无法区分公开文字频道、metadata 查询回退和频道私信。
+QQAPI namespace 不携带数字版本。Scene 的场景种类已经在 `SceneRef.type` 中，所以已支持的 `private`、`group`、`channel_text` 场景，以及公开文字子频道经 `parent_scene_ref` 产出的 `guild` 父场景（`id=<guild_id>`），统一共用 `QQAPI:<QQ AppID>`；UserRef 没有对应类型字段，C2C、群成员与频道用户又是三套不可比较的 ID，因此其 namespace 保留 `c2c` / `group` / `guild`。群成员的 `member_openid` 只在具体群内有效，频道用户 ID 只在具体 Guild 内有效，所以对应 `group_openid` / `guild_id` 也进入 UserRef namespace；这两个局部作用域值为避免 namespace 分隔歧义而拒绝冒号。`Ref.id` 仍分别是 `member_openid` 与频道用户 ID。`UserRef.encode()` / `SceneRef.encode()` 把完整 namespace 和 id 各作为一个字段规范编码一次，调用者不应自行拆分或拼接内部组件。
+
+建立 `RefContext` 时，凡属来源未验证或当前形状不受支持的情况均抛出 `RefUnavailableError`，并在依赖注入阶段转为 `SkippedException` 跳过当前 Handler（缺少 Uninfo `Session` 时同样由上游依赖跳过）：包括同一个 `Discord` 或 `QQClient` scope 经 Satori、OneBot V12、Mirai 等尚未验证 Adapter 接入（Kritor 已停止维护，明确不在支持范围内）、不支持的 QQAPI / 飞书 / Lark 事件（如 QQ Guild 根场景事件、频道私信、其他 QQ 频道事件与未开放的交互场景）、无原始 Event 的 QQ 频道 Session 或其他不支持的无 Event 场景形状（仅凭 Uninfo 外形无法区分公开文字频道、metadata 查询回退和频道私信），以及飞书 / Lark 缺少布尔 `is_lark` 或配置了自定义 `api_base`。相反，`Bot`、`Session` 与 `Event` 事实互相矛盾在构造阶段直接抛出 `ValueError`（DI 不跳过）；成功注入后的属性、`build_*_ref()` 方法（如本地 ID 格式错误，或含 `:` 的歧义 `group_openid`）以及直接调用 `get_*_ref()` 函数时的异常均照常抛出。
 
 例如 C2C UserRef 的原始 namespace 是 `QQAPI:app-1:c2c`，编码后的 namespace 组件是
 `QQAPI%3Aapp-1%3Ac2c`。codec 把 namespace 整体作为一个字段，不拆分平台内部片段。
@@ -90,7 +80,7 @@ Session 或来源未验证而无法建立时，依赖注入会跳过当前 Handl
 `ref_to_target()` 只为当前已验证来源生成 Target，并在传入 Bot 时要求 Adapter 与下表一致：
 
 Ref 本身和 codec 只保证通用字符串结构；`RefContext`、`get_*_ref()` 与 `ref_to_target()` 对 `QQClient`、
-`Telegram`、`Discord` 的规范数字格式使用同一套私有校验。QQAPI 与飞书的 `Ref.id` 是 opaque value，只
+`Telegram`、`Discord` 的规范数字格式使用同一套私有校验。QQAPI、飞书与 Lark 的 `Ref.id` 是 opaque value，只
 检查通用非空约束；QQAPI namespace 的动态组件另外禁止 `:`，以保持内部 grammar 无歧义。上下文构造的
 格式错误抛出 `ValueError`；`ref_to_target()` 中的格式错误和不可发送形状统一抛出
 `TargetUnavailableError`（`SerializeFailed` 子类）。
@@ -110,35 +100,22 @@ Ref 本身和 codec 只保证通用字符串结构；`RefContext`、`get_*_ref()
 | `QQAPI:<QQ AppID>` | private Scene | QQ C2C 私聊 | ID 作为 `user_openid`，Target selector 固定约束该 AppID |
 | `QQAPI:<QQ AppID>` | group Scene | QQ 群聊 | ID 作为 `group_openid`，Target selector 固定约束该 AppID |
 | `QQAPI:<QQ AppID>` | channel_text Scene | QQ 公开文字子频道 | ID 作为 `channel_id`；Guild parent 不参与发送，Target selector 固定约束该 AppID |
-| `Feishu:<Feishu AppID>` | User、private Scene | 飞书私聊 | ID 作为 `open_id`；selector 约束国内飞书与该 AppID |
-| `Feishu` | group Scene | 飞书群聊 | ID 作为 `chat_id`；selector 只约束国内飞书，不把 AppID 加入群身份 |
+| `Feishu:<Feishu AppID>` | User、private Scene | 飞书私聊 | ID 作为 `open_id`；selector 约束 `is_lark=False`、默认 `api_base` 与该 AppID |
+| `Feishu` | group Scene | 飞书群聊 | ID 作为 `chat_id`；selector 约束 `is_lark=False` 与默认 `api_base`，不把 AppID 加入群身份 |
+| `Lark:<Lark AppID>` | User、private Scene | Lark 私聊 | ID 作为 `open_id`；selector 约束 `is_lark=True`、默认 `api_base` 与该 AppID |
+| `Lark` | group Scene | Lark 群聊 | ID 作为 `chat_id`；selector 约束 `is_lark=True` 与默认 `api_base`，不把 AppID 加入群身份 |
 
-`QQClient` Ref 不记录产生它的 Adapter，因此 Target 不添加单一 `adapter`，而是组合 Alconna 0.62.1 的
-`QQClient` scope selector 与 UniRef 的已验证 Adapter selector，只接受 OneBot V11 和 Milky。当前只有一个匹配
-Bot 时会自然选中它；若同时在线多个匹配 Bot，Alconna 会随机选择，调用方要固定发送账号时应显式传入 Bot。
-显式 Bot 使用 Adapter 与 `self_id` selector 严格约束后续选择；同账号重连可继续执行，其他账号不回退。
-Kritor 即使也被 Alconna 归入 `QQClient`，也不会被隐式或显式选中。
+`ref_to_target()` 统一通过 `extra["scope"]` 填充 `Target.scope`，而不挂载 Alconna 0.62.1 内置的 `SCOPES` selector（真实 `nonebot.adapters.Bot.__getattr__` 对未定义属性返回 `functools.partial`，会触发 `SCOPES` 中 `hasattr(bot, "platform")` 的误判）；已验证 Adapter、AppID、产品区域与显式 `self_id` 全部由 `Target.adapter` 与 UniRef 自身的 `selector` 约束。
 
-QQAPI Ref 即使没有显式传入 Bot，也会从 identity namespace 恢复 AppID，并把它放入只接受同一 AppID 候选 Bot
-的 selector；QQAPI Target 刻意保持 `self_id=None`。原因是 Alconna 0.62.1 的 `self_id` 快路径只按全局文本
-ID 取 Bot，命中时不会再检查 Adapter、scope 或 selector；若某个非 QQ Bot 恰好使用同值 self_id，就会绕过
-authority 验证。强制走组合 selector 后，候选必须同时满足 QQ Adapter、QQAPI scope 与 AppID。
+`QQClient` Ref 不记录产生它的 Adapter，因此 Target 不添加单一 `adapter`，而是由 UniRef 的已验证 Adapter selector 只接受 OneBot V11 和 Milky。当前只有一个匹配 Bot 时会自然选中它；若同时在线多个匹配 Bot，Alconna 会随机选择，调用方要固定发送账号时应显式传入 Bot。显式 Bot 使用 Adapter 与 `self_id` selector 严格约束后续选择；同账号重连可继续执行，其他账号不回退。Kritor 即使也被 Alconna 归入 `QQClient`，也不会被隐式或显式选中。
 
-飞书 Target 同样保持 `self_id=None`。User/private Scene 路由选择同一 AppID 的国内飞书 Bot；group Scene
-省略 Bot 时可选择兼容的国内飞书 Bot，显式传入 Bot 时只允许同一 AppID 的重连实例。两者都拒绝
-`is_lark=True`。Bot 是否已加入目标群、当前权限与可达性仍由平台发送 API 在运行时决定。Target 的
-dump/load、equality 与 hash 不保存或比较 selector，因此 App-local
-地址仍应持久化和比较 Ref，不能用派生 Target 代替。
+QQAPI Ref 即使没有显式传入 Bot，也会从 identity namespace 恢复 AppID，并把它放入只接受同一 AppID 候选 Bot 的 selector；QQAPI Target 刻意保持 `self_id=None`。原因是 Alconna 0.62.1 的 `self_id` 快路径只按全局文本 ID 取 Bot，命中时不会再检查 Adapter 或 selector；若某个非 QQ Bot 恰好使用同值 `self_id`，就会绕过 authority 验证。保持 `self_id=None` 后，候选必须同时满足 `Target.adapter="QQ"` 与同一 AppID。
 
-Telegram Topic Target 从 namespace 与 Ref ID 恢复 `Target.id=chat_id` 与
-`Target.extra["message_thread_id"]=thread_id`。显式 Bot 继续以 Telegram Adapter 与 `self_id` selector
-严格绑定；省略 Bot 时可以选择任意兼容 Telegram Bot。正数 chat ID 生成私聊 Topic Target，负数生成群
-Topic Target。Topic 是否存在、是否关闭以及发送权限仍由平台在运行时判断。
+飞书与 Lark Target 共用 `adapter="Feishu"`、`scope="Feishu"`，同样保持 `self_id=None`。`Feishu` / `Feishu:*` 路由的 selector 严格要求 `is_lark=False`，`Lark` / `Lark:*` 路由严格要求 `is_lark=True`，二者互不跨区路由，且均拒绝配置自定义 `api_base` 的 Bot。User/private Scene 路由固定选择同一 AppID 的同区域 Bot；group Scene 省略 Bot 时可选择兼容的同区域 Bot，显式传入 Bot 时只允许同一 AppID 的同区域重连实例。Bot 是否已加入目标群、当前权限与可达性仍由平台发送 API 在运行时决定。Target 的 dump/load、equality 与 hash 不保存或比较 selector，因此 App-local 地址仍应持久化和比较 Ref，不能用派生 Target 代替。
 
-以下形状明确拒绝：Discord Guild、Category、Voice，QQClient 的 channel Scene、QQ 群成员 User、
-QQ Guild 根场景、QQ 频道私信 Scene、QQAPI 的其他 Scene type、裸 `QQAPI` namespace、未知 QQAPI User
-namespace，以及所有尚未验证 namespace。这里的拒绝只说明当前 Alconna
-集成不能从 Ref 构造受支持目标，不影响 Ref 本身的合法性与 codec。
+Telegram Topic Target 从 namespace 与 Ref ID 恢复 `Target.id=chat_id` 与 `Target.extra["message_thread_id"]=thread_id`。显式 Bot 继续以 Telegram Adapter 与 `self_id` selector 严格绑定；省略 Bot 时可以选择任意兼容 Telegram Bot。正数 chat ID 生成私聊 Topic Target，负数生成群 Topic Target。Topic 是否存在、是否关闭以及发送权限仍由平台在运行时判断。
+
+以下形状明确拒绝：Discord 的 Guild、Category、Voice 等非 `private`/`channel_text` Scene，QQClient 的非 `private`/`group` Scene，裸 `Telegram` 的 `guild`（含 Topic `parent_scene_ref`）及其他非 `private`/`group` Scene，`Telegram:<chat_id>` 的 `UserRef` 或非 `channel_text` Scene，QQ 群成员 `UserRef`，QQ `guild` 场景（含根场景与子频道 `parent_scene_ref`）、QQ 频道私信 Scene 与其他非 `private`/`group`/`channel_text` 的 QQAPI Scene，裸 `QQAPI` 或未知 `QQAPI:*` namespace，飞书与 Lark 的非 `private`/`group` Scene（及作用域不匹配的 `Feishu`/`Lark` namespace），以及所有尚未验证 namespace。这里的拒绝只说明当前 Alconna 集成不能从 Ref 构造受支持目标，不影响 Ref 本身的合法性与 codec。
 
 ## 为什么先限制来源
 
@@ -161,7 +138,6 @@ ID。默认拒绝可以让支持范围按证据增量扩大，而不会先生成
 | 来源 | 暂缓原因 |
 |---|---|
 | QQAPI 剩余形状 | Guild 根场景、频道 lifecycle/delete 与频道私信事件仍缺各自相等域或完整场景契约；论坛事件在 Uninfo 0.11.1 中没有 Session |
-| Lark | Feishu Adapter 用另一 API endpoint 路由 Lark，但这不足以证明两种产品空间的 ID 可比较；当前 `is_lark=True` 明确拒绝 |
 | 微信公众号 | OpenID 明确按公众号 AppID 隔离；Uninfo 已提取该字段，但尚未验证真实事件与发送 |
 | Satori | 仍需分别核对各 platform 与原生 Adapter 的 ID 兼容性 |
 | OneBot V12 | `platform` 可以改变 ID 语义，不能把协议名本身当作身份范围 |
@@ -192,10 +168,10 @@ namespace；同一 Bot 在不同群中得到的同一用户 `member_openid` 也�
 - 公开文字子频道 User 来自 `author.id` / `resolved.user_id`，使用
   `QQAPI:<QQ AppID>:guild:<guild_id>` namespace；Scene 来自 `channel_id`，使用 `QQAPI:<QQ AppID>`。只接受
   `MessageCreateEvent`、`AtMessageCreateEvent` 和 `chat_type=0, scene="guild"` 的按钮事件。`guild_id` 必须
-  与 Session parent 一致；它限定 UserRef，但不进入 SceneRef。
+  与 Session parent 一致；它限定 UserRef，但不进入子频道自身的 SceneRef（仅在读取 `parent_scene_ref` 时作为 `guild` 父场景的 `id`）。
 
 这不是“QQAPI namespace 加入白名单”，而是同一个 `(QQ, QQAPI)` 来源分别运行 User 和 Scene policy。测试中的
-基于真实 QQ Adapter 事件类构造的 `C2CMessageCreateEvent`、`GroupMessageCreateEvent`、公开频道普通/At
+基于真实 QQ Adapter 事件类构造的 `C2CMessageCreateEvent`、`GroupMessageCreateEvent`、`GroupAtMessageCreateEvent`、公开频道普通/At
 消息与三类按钮 `InteractionCreateEvent` 合成 fixture
 已经先经过 Uninfo 0.11.1 fetcher，再验证上述成功和拒绝路径，包括群成员跨 App、跨群隔离与 Target 拒绝，
 以及频道用户跨子频道复用、跨 Guild/App 隔离与频道私信 Target。
@@ -208,7 +184,7 @@ Uninfo 0.11.1 的 Session cache 只使用 `event.get_session_id()`，不包含 B
 与 `application_id` 校验。
 
 Target 测试模拟了两条容易漏掉的运行时分支：namespace 所属 App A 不在线而 App B 在线，以及非 QQ Bot 使用
-与 App A 相同的文本 self_id。两者都必须由组合 selector 拒绝；只有 QQ Adapter、QQAPI scope 与 AppID 全部
+与 App A 相同的文本 self_id。两者都必须由组合 selector 拒绝；只有 QQ Adapter 与 AppID 同时
 匹配的候选才能被选中。
 
 这个保护覆盖 Target 的自动选择，以及显式传给 `ref_to_target(ref, bot=...)` 的 Bot。Alconna 的
@@ -217,7 +193,7 @@ Target 测试模拟了两条容易漏掉的运行时分支：namespace 所属 Ap
 发送时不再替换。
 
 Alconna `Target.dump()` 也不序列化 selector。QQAPI Target 不应 dump 后作为 authority-safe 地址长期保存；应
-持久化 UniRef 编码，并在每次使用时通过 `decode_ref()` → `ref_to_target()` 重建 selector。这与 [ADR-0001](../adr/0001-adopt-minimal-entity-ref-protocol.md) 中
+持久化 UniRef 编码，并在每次使用时通过 `UserRef.decode()` / `SceneRef.decode()` → `ref_to_target()` 重建 selector。这与 [ADR-0001](../adr/0001-adopt-minimal-entity-ref-protocol.md) 中
 “Ref 是持久化数据、Target 是运行时派生物”的边界一致。
 
 `Target.__eq__`、`verify()` 与 `__hash__` 也不比较 selector。两个 AppID 不同、目标文本 ID 相同的 QQAPI
@@ -229,18 +205,23 @@ QQ 频道私信进一步说明不能用 `scene_path` 猜测 Scene identity：Uni
 生成以 `guild_id` 限定 namespace、以 `user.id` 作为 ID 的 UserRef，并用它恢复主动私信所需的 recipient
 与 source guild；频道私信 SceneRef 继续拒绝。
 
-### Feishu 的已实现边界
+### Feishu 与 Lark 的已实现边界
 
-Uninfo 0.11.1 对飞书用户统一取 `sender_id.open_id`，群场景取 `chat_id`，私聊场景取用户 `open_id`。
-`open_id` 是应用内用户标识，因此 User 与 private Scene 使用 `Feishu:<Feishu AppID>`。`chat_id` 是群聊本身
-的唯一标识，既有群可以添加应用机器人，所以 group Scene 使用不含 AppID 的 `Feishu`。当前只接入一种
-飞书 User ID，`open-id` 不提供额外相等信息；group Scene 已由 `SceneRef.type` 表明是群，`chat-id` 同样
-没有必要。机器人必须
-在群内才能发送属于 membership/可达性，不改变 Scene 相等性。
+Uninfo 0.11.1 对 Feishu Adapter 用户统一取 `sender_id.open_id`，群场景取 `chat_id`，私聊场景取用户 `open_id`。
+飞书国内版（`is_lark=False`）与 Lark 海外版（`is_lark=True`）共用同一个 NoneBot Feishu Adapter 与 Uninfo
+`Feishu` scope，但分属相互独立的产品与数据空间，因此 UniRef 分别以 `Feishu` 与 `Lark` 作为产品命名空间：
+
+- `open_id` 是应用内用户标识，因此 User 与 private Scene 分别使用 `Feishu:<AppID>` 与 `Lark:<AppID>`；
+- `chat_id` 是各自产品空间内群聊本身的唯一标识，既有群可以添加应用机器人，因此 group Scene 分别使用不含 AppID 的
+  `Feishu` 与 `Lark`。
+
+当前只接入 `open_id` 一种用户 ID，不在 namespace 中重复写入 `open-id`；group Scene 已由 `SceneRef.type`
+表明是群，同样无需额外段。机器人必须在群内才能发送属于 membership/可达性，不改变 Scene 相等性。
 
 当前只接受 Feishu Adapter 2.7.2 的具体 `GroupMessageEvent` 与 `PrivateMessageEvent`，并验证事件 header AppID、
-Session user/scene、type 与 parent。Adapter 的 `is_lark=True` 使用另一 API endpoint，但 endpoint 分离不能
-证明 Feishu/Lark 的 ID 相等域，因此 Lark 先明确拒绝，不生成猜测性的持久 namespace。
+Session user/scene、type 与 parent。Bot 配置必须能明确验证布尔值 `bot_config.is_lark`，且不得设置自定义
+`bot_config.api_base`：非 `None` 视为私有化或自定义部署端点，不能保证与官方飞书或 Lark 属于同一身份域，提取和
+Target 路由均显式拒绝；未提供 `api_base` 属性的简化配置对象按 `None` 处理。
 
 ### 微信公众号与 Satori 提供的对照
 
