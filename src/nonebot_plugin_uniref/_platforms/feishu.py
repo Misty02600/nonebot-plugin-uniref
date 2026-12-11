@@ -22,7 +22,8 @@ if TYPE_CHECKING:
     from nonebot.adapters import Bot
     from nonebot_plugin_alconna import Target
 
-_FEISHU_NAMESPACE_PREFIX = "Feishu"
+_FEISHU_NAMESPACE = "Feishu"
+_LARK_NAMESPACE = "Lark"
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,40 +34,53 @@ class _FeishuEventFacts:
     scene_type: SceneType
 
 
-def _build_feishu_app_namespace(app_id: str) -> str:
-    app_id = _validate_value(app_id, "Feishu AppID")
-    return f"{_FEISHU_NAMESPACE_PREFIX}:{app_id}"
+def _build_feishu_app_namespace(product: str, app_id: str) -> str:
+    app_id = _validate_value(app_id, f"{product} AppID")
+    return f"{product}:{app_id}"
 
 
-def _parse_feishu_app_namespace(value: str) -> str:
-    prefix = f"{_FEISHU_NAMESPACE_PREFIX}:"
+def _parse_feishu_app_namespace(value: str, product: str) -> str:
+    prefix = f"{product}:"
     if not value.startswith(prefix):
-        raise ValueError("invalid app-local Feishu identity namespace")
-    return _validate_value(value.removeprefix(prefix), "Feishu AppID")
+        raise ValueError(f"invalid app-local {product} identity namespace")
+    return _validate_value(value.removeprefix(prefix), f"{product} AppID")
 
 
-def _validate_domestic_feishu_bot(bot: Bot) -> None:
+def _validate_feishu_bot(
+    bot: Bot,
+    *,
+    expected_is_lark: bool | None = None,
+) -> str:
+    """校验 Feishu Adapter Bot 的产品区域与默认端点，返回对应产品命名空间。"""
     adapter_name = bot.adapter.get_name()
     if adapter_name != "Feishu":
         raise ValueError(
             f"bot adapter {adapter_name!r} cannot route a ref requiring 'Feishu'"
         )
-    is_lark = getattr(getattr(bot, "bot_config", None), "is_lark", None)
-    if is_lark is not False:
-        if is_lark is True:
-            raise RefUnavailableError("Lark identity is not supported")
+    bot_config = getattr(bot, "bot_config", None)
+    is_lark = getattr(bot_config, "is_lark", None)
+    if not isinstance(is_lark, bool):
         raise RefUnavailableError("cannot verify whether the Feishu Bot is a Lark Bot")
+    if getattr(bot_config, "api_base", None) is not None:
+        raise RefUnavailableError("custom Feishu/Lark api_base is not supported")
+
+    product = _LARK_NAMESPACE if is_lark else _FEISHU_NAMESPACE
+    if expected_is_lark is not None and is_lark is not expected_is_lark:
+        expected_product = _LARK_NAMESPACE if expected_is_lark else _FEISHU_NAMESPACE
+        raise ValueError(f"{product} bot cannot route a {expected_product} ref")
+    return product
 
 
 def _feishu_selector(
+    expected_is_lark: bool,
     app_id: str | None,
 ) -> Callable[[Target, Bot], Awaitable[bool]]:
     async def selector(_: Target, candidate: Bot) -> bool:
         try:
-            _validate_domestic_feishu_bot(candidate)
+            _validate_feishu_bot(candidate, expected_is_lark=expected_is_lark)
+            return app_id is None or candidate.self_id == app_id
         except (AttributeError, TypeError, ValueError):
             return False
-        return app_id is None or candidate.self_id == app_id
 
     return selector
 
@@ -75,69 +89,68 @@ def _resolve_feishu_target_route(
     ref: UserRef | SceneRef,
     bot: Bot | None,
 ) -> _TargetRoute | None:
-    if ref.namespace != _FEISHU_NAMESPACE_PREFIX and not ref.namespace.startswith(
-        f"{_FEISHU_NAMESPACE_PREFIX}:"
+    if ref.namespace == _FEISHU_NAMESPACE or ref.namespace.startswith(
+        f"{_FEISHU_NAMESPACE}:"
     ):
+        product, expected_is_lark = _FEISHU_NAMESPACE, False
+    elif ref.namespace == _LARK_NAMESPACE or ref.namespace.startswith(
+        f"{_LARK_NAMESPACE}:"
+    ):
+        product, expected_is_lark = _LARK_NAMESPACE, True
+    else:
         return None
 
-    if isinstance(ref, UserRef) or (
-        isinstance(ref, SceneRef) and ref.type is SceneKind.PRIVATE
-    ):
+    if isinstance(ref, UserRef) or ref.type is SceneKind.PRIVATE:
         try:
-            app_id = _parse_feishu_app_namespace(ref.namespace)
+            app_id = _parse_feishu_app_namespace(ref.namespace, product)
         except ValueError as error:
             raise ValueError(
-                f"namespace {ref.namespace!r} is not a valid app-local Feishu "
+                f"namespace {ref.namespace!r} is not a valid app-local {product} "
                 "identity namespace"
             ) from error
         private = True
-    elif isinstance(ref, SceneRef) and ref.type is SceneKind.GROUP:
-        if ref.namespace != _FEISHU_NAMESPACE_PREFIX:
+    elif ref.type is SceneKind.GROUP:
+        if ref.namespace != product:
             raise ValueError(
-                f"namespace {ref.namespace!r} is not a valid Feishu group identity "
+                f"namespace {ref.namespace!r} is not a valid {product} group identity "
                 "namespace"
             )
         app_id = None
         private = False
     else:
         raise ValueError(
-            f"scene type {ref.type!r} is not a supported Feishu send target"
+            f"scene type {ref.type!r} is not a supported {product} send target"
         )
 
     selector_app_id = app_id
     if bot is not None:
-        _validate_domestic_feishu_bot(bot)
+        _validate_feishu_bot(bot, expected_is_lark=expected_is_lark)
         if app_id is not None and bot.self_id != app_id:
             raise ValueError(
-                f"bot self_id {bot.self_id!r} cannot route a Feishu ref for "
+                f"bot self_id {bot.self_id!r} cannot route a {product} ref for "
                 f"AppID {app_id!r}"
             )
         selector_app_id = bot.self_id
 
+    # Feishu 与 Lark 共用同一个 Adapter 与 Alconna scope，由 selector 严格区分产品区域。
     return _TargetRoute(
         adapter_name="Feishu",
-        target_scope="Feishu",
+        target_scope=_FEISHU_NAMESPACE,
         channel=False,
         private=private,
-        selector=_feishu_selector(selector_app_id),
+        selector=_feishu_selector(expected_is_lark, selector_app_id),
     )
 
 
-def _resolve_feishu_event_facts(event: Event | None) -> _FeishuEventFacts | None:
-    if event is None:
-        return None
-
-    try:
-        event_module = import_module("nonebot.adapters.feishu.event")
-    except ModuleNotFoundError as error:
-        if error.name and error.name.startswith("nonebot.adapters.feishu"):
-            return None
-        raise
-
+def _resolve_feishu_event_facts(event: Event) -> _FeishuEventFacts:
+    # 调用方已校验 Event 来自 Feishu Adapter，可选依赖此时必然可导入。
+    event_module = import_module("nonebot.adapters.feishu.event")
     GroupMessageEvent = event_module.GroupMessageEvent
     PrivateMessageEvent = event_module.PrivateMessageEvent
     if type(event) not in (GroupMessageEvent, PrivateMessageEvent):
-        return None
+        raise RefUnavailableError(
+            f"unsupported Feishu event for persistent identity: {type(event)!r}"
+        )
 
     message_event = cast(Any, event)
     app_id = _validate_value(message_event.header.app_id, "Feishu event AppID")
@@ -201,22 +214,18 @@ def _build_feishu_identity_policy(
     session: Session,
     event: Event | None,
 ) -> _IdentityPolicy:
-    _validate_domestic_feishu_bot(bot)
-    event_facts = _resolve_feishu_event_facts(event)
-    if event is not None and event_facts is None:
-        raise RefUnavailableError(
-            f"unsupported Feishu event for persistent identity: {type(event)!r}"
-        )
+    product = _validate_feishu_bot(bot)
+    event_facts = _resolve_feishu_event_facts(event) if event is not None else None
     scene_type, _ = _resolve_scene_type(session.scene.type)
     app_id = bot.self_id
     _validate_feishu_context(app_id, session, event_facts, scene_type)
 
     def user_namespace() -> str:
-        return _build_feishu_app_namespace(app_id)
+        return _build_feishu_app_namespace(product, app_id)
 
     def scene_namespace() -> str:
         if scene_type == SceneType.PRIVATE:
-            return _build_feishu_app_namespace(app_id)
-        return _FEISHU_NAMESPACE_PREFIX
+            return _build_feishu_app_namespace(product, app_id)
+        return product
 
     return _IdentityPolicy(user_namespace, scene_namespace)

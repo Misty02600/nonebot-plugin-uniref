@@ -146,6 +146,10 @@ def _real_bots() -> dict[str, tuple[Any, Any]]:
             make_feishu("cli_app_1", is_lark=False),
             make_feishu("cli_app_2", is_lark=False),
         ),
+        "lark": (
+            make_feishu("cli_app_1", is_lark=True),
+            make_feishu("cli_app_2", is_lark=True),
+        ),
     }
 
 
@@ -328,6 +332,13 @@ def test_ref_to_target_rejects_invalid_bot_self_id(
             True,
         ),
         (SceneRef("Feishu", SceneKind.GROUP, "oc_chat_1"), ("feishu",), False),
+        (UserRef("Lark:cli_app_1", "ou_user_1"), ("lark",), True),
+        (
+            SceneRef("Lark:cli_app_1", SceneKind.PRIVATE, "ou_user_1"),
+            ("lark",),
+            True,
+        ),
+        (SceneRef("Lark", SceneKind.GROUP, "oc_chat_1"), ("lark",), False),
     ],
 )
 def test_ref_to_target_selects_real_adapter_bots(
