@@ -6,9 +6,21 @@ from typing import TYPE_CHECKING, Any
 
 from nonebot_plugin_uninfo import SceneType
 
+from ..exceptions import RefUnavailableError
+from ..refs import SceneKind
+
 if TYPE_CHECKING:
     from nonebot.adapters import Bot
     from nonebot_plugin_alconna import Target
+
+_SCENE_KINDS = {
+    SceneType.PRIVATE: SceneKind.PRIVATE,
+    SceneType.GROUP: SceneKind.GROUP,
+    SceneType.GUILD: SceneKind.GUILD,
+    SceneType.CHANNEL_TEXT: SceneKind.CHANNEL_TEXT,
+    SceneType.CHANNEL_CATEGORY: SceneKind.CHANNEL_CATEGORY,
+    SceneType.CHANNEL_VOICE: SceneKind.CHANNEL_VOICE,
+}
 
 
 def _validate_value(value: object, name: str) -> str:
@@ -31,6 +43,16 @@ def _parse_canonical_integer(value: str, name: str, *, positive: bool) -> int:
     return number
 
 
+def _resolve_scene_type(scene_type: SceneType) -> tuple[SceneType, SceneKind]:
+    try:
+        uninfo_scene_type = SceneType(scene_type)
+        return uninfo_scene_type, _SCENE_KINDS[uninfo_scene_type]
+    except (KeyError, ValueError) as error:
+        raise RefUnavailableError(
+            f"unsupported Uninfo scene type: {scene_type!r}"
+        ) from error
+
+
 @dataclass(frozen=True, slots=True)
 class _IdentityPolicy:
     user_namespace: Callable[[SceneType], str]
@@ -39,11 +61,12 @@ class _IdentityPolicy:
 
 @dataclass(frozen=True, slots=True)
 class _TargetRoute:
-    adapter_name: str
+    adapter_name: str | None
     target_scope: str
     channel: bool
     private: bool
-    selector: Callable[[Target, Bot], Awaitable[bool]]
+    selector: Callable[[Target, Bot], Awaitable[bool]] | None = None
+    use_cache_selector: bool = True
     parent_id: str = ""
     target_id: str | None = None
     extra: Mapping[str, Any] | None = None

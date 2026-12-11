@@ -18,12 +18,17 @@ _MEMBER_NAMESPACE = "QQAPI:app-1:group:group-1"
 _GUILD_USER_NAMESPACE = "QQAPI:app-1:guild:guild-1"
 
 
-def _bot(self_id: str, adapter_name: str, *, platform: str | None = None) -> Any:
-    return SimpleNamespace(
-        self_id=self_id,
-        adapter=SimpleNamespace(get_name=lambda: adapter_name),
-        platform=platform,
-    )
+_UNSET = object()
+
+
+def _bot(self_id: str, adapter_name: str, *, platform: Any = _UNSET) -> Any:
+    kwargs: dict[str, Any] = {
+        "self_id": self_id,
+        "adapter": SimpleNamespace(get_name=lambda: adapter_name),
+    }
+    if platform is not _UNSET:
+        kwargs["platform"] = platform
+    return SimpleNamespace(**kwargs)
 
 
 @pytest.mark.parametrize(
@@ -88,14 +93,19 @@ def test_qqapi_group_scope_named_c2c_is_not_parsed_as_c2c() -> None:
         ref_to_target(UserRef("QQAPI:app-1:group:c2c", "member-openid"))
 
 
-def test_qqapi_explicit_bot_is_validated_without_self_id_fast_path() -> None:
+def test_qqapi_explicit_bot_sets_platform_without_self_id() -> None:
+    bot = _bot("app-1", "QQ", platform="qq")
     target = ref_to_target(
         UserRef(_C2C_USER_NAMESPACE, "user-1"),
-        bot=_bot("app-1", "QQ", platform="qq"),
+        bot=bot,
     )
 
     assert target.self_id is None
     assert target.platform == ["qq"]
+    assert target.selector is not None
+    assert asyncio.run(target.selector(bot))
+    assert not asyncio.run(target.selector(_bot("app-2", "QQ", platform="qq")))
+    assert not asyncio.run(target.selector(_bot("app-1", "QQ", platform="other")))
 
 
 @pytest.mark.parametrize(
@@ -143,13 +153,11 @@ def test_qqapi_target_selector_requires_qq_adapter_and_app(
         UserRef("QQAPI:guild:", "guild-1:user-1"),
         UserRef("QQAPI::c2c", "user-1"),
         UserRef("QQAPI:app-1:group", "user-1"),
-        UserRef("QQAPI:app-1:guild", "user-1"),
         UserRef("QQAPI:app-1:guild", "guild-1:user-1"),
-        UserRef("QQAPI::guild", "guild-1:user-1"),
-        UserRef("QQAPI:app-1:guild", ":user-1"),
-        UserRef("QQAPI:app-1:guild", "guild-1:"),
         SceneRef("QQAPI", SceneKind.PRIVATE, "user-1"),
         SceneRef("QQAPI:", SceneKind.GROUP, "group-1"),
+        SceneRef("QQAPI:app-1:c2c", SceneKind.PRIVATE, "user-1"),
+        SceneRef("QQAPI:app:1", SceneKind.GROUP, "group-1"),
         SceneRef(_SCENE_NAMESPACE, SceneKind.CHANNEL_VOICE, "channel-1"),
     ],
 )

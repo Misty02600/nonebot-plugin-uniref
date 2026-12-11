@@ -30,6 +30,14 @@ def _bot(self_id: str, adapter_name: str = "Telegram") -> Any:
     )
 
 
+def _real_telegram_bot(self_id: str = "bot-1") -> TelegramBot:
+    return TelegramBot(
+        TelegramAdapter(nonebot.get_driver()),
+        self_id,
+        config=BotConfig(token="test-token"),
+    )
+
+
 def test_telegram_topic_ref_builds_thread_target() -> None:
     target = ref_to_target(
         SceneRef(
@@ -46,6 +54,12 @@ def test_telegram_topic_ref_builds_thread_target() -> None:
     assert target.adapter == "Telegram"
     assert target.scope == "Telegram"
     assert target.extra["message_thread_id"] == 7
+    assert target.dump()["scope"] == "Telegram"
+    assert target.dump()["extra"] == {"message_thread_id": 7}
+    assert target.selector is not None
+    assert asyncio.run(target.selector(_real_telegram_bot("bot-1")))
+    assert asyncio.run(target.selector(_real_telegram_bot("bot-2")))
+    assert not asyncio.run(target.selector(_bot("bot-1", "Discord")))
 
 
 def test_telegram_private_topic_ref_builds_private_thread_target() -> None:
@@ -58,21 +72,26 @@ def test_telegram_private_topic_ref_builds_private_thread_target() -> None:
     assert target.adapter == "Telegram"
     assert target.scope == "Telegram"
     assert target.extra["message_thread_id"] == 7
+    assert target.selector is not None
+    assert asyncio.run(target.selector(_real_telegram_bot("bot-1")))
+    assert not asyncio.run(target.selector(_bot("bot-1", "Discord")))
 
 
 def test_telegram_topic_target_respects_explicit_bot() -> None:
+    real_bot = _real_telegram_bot("bot-1")
     target = ref_to_target(
         SceneRef(
             _SUPERGROUP_TOPIC_NAMESPACE,
             SceneKind.CHANNEL_TEXT,
             "7",
         ),
-        bot=_bot("bot-1"),
+        bot=real_bot,
     )
 
+    assert target.platform is None
     assert target.selector is not None
-    assert asyncio.run(target.selector(_bot("bot-1")))
-    assert not asyncio.run(target.selector(_bot("bot-2")))
+    assert asyncio.run(target.selector(real_bot))
+    assert not asyncio.run(target.selector(_real_telegram_bot("bot-2")))
     assert not asyncio.run(target.selector(_bot("bot-1", "Discord")))
 
     with pytest.raises(TargetUnavailableError, match="cannot route"):
@@ -132,11 +151,7 @@ def test_telegram_exporter_receives_message_thread_id(
             "7",
         )
     )
-    bot = TelegramBot(
-        TelegramAdapter(nonebot.get_driver()),
-        "bot-1",
-        config=BotConfig(token="test-token"),
-    )
+    bot = _real_telegram_bot("bot-1")
     sent: dict[str, Any] = {}
 
     async def send_to(chat_id: int | str, **kwargs: Any) -> None:

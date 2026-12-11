@@ -22,18 +22,17 @@ def _build_telegram_topic_namespace(chat_id: str) -> str:
     return f"{_TELEGRAM_NAMESPACE}:{chat}"
 
 
-def _parse_telegram_topic_namespace(value: str) -> str:
+def _parse_telegram_topic_namespace(value: str) -> int:
     prefix = f"{_TELEGRAM_NAMESPACE}:"
     if not value.startswith(prefix):
         raise ValueError(
             "Telegram topic SceneRef namespace must be 'Telegram:<chat_id>'"
         )
-    chat = _parse_canonical_integer(
+    return _parse_canonical_integer(
         value.removeprefix(prefix),
         "Telegram topic chat_id",
         positive=False,
     )
-    return str(chat)
 
 
 def _parse_telegram_thread_id(value: str) -> int:
@@ -59,13 +58,10 @@ def _resolve_telegram_scene_namespace(
     return _build_telegram_topic_namespace(parent.id)
 
 
-def _telegram_selector(
-    self_id: str | None,
-) -> Callable[[Target, Bot], Awaitable[bool]]:
+def _telegram_selector(self_id: str) -> Callable[[Target, Bot], Awaitable[bool]]:
+    # Adapter 由 Target(adapter="Telegram") 的谓词约束，这里只绑定账号。
     async def selector(_: Target, candidate: Bot) -> bool:
-        return candidate.adapter.get_name() == "Telegram" and (
-            self_id is None or candidate.self_id == self_id
-        )
+        return candidate.self_id == self_id
 
     return selector
 
@@ -98,8 +94,8 @@ def _resolve_telegram_target_route(
         adapter_name="Telegram",
         target_scope=_TELEGRAM_NAMESPACE,
         channel=False,
-        private=int(chat_id) > 0,
-        selector=_telegram_selector(bot.self_id if bot is not None else None),
-        target_id=chat_id,
+        private=chat_id > 0,
+        selector=_telegram_selector(bot.self_id) if bot is not None else None,
+        target_id=str(chat_id),
         extra={"message_thread_id": thread_id},
     )
